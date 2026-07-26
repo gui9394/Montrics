@@ -14,6 +14,12 @@ except ImportError:
 PORT = '/dev/ttyUSB0'
 BAUD_RATE = 115200
 
+def get_device_search_payload():
+    return {
+        "type": "device_search",
+        "device": "PcMon"
+    }
+
 def get_config_payload():
     return {
         "type": "config",
@@ -23,8 +29,8 @@ def get_config_payload():
         "gpu_title": "GPU",
         "gpu_subtitle_1": "AMD Radeon",
         "gpu_subtitle_2": "RX 6600XT",
-        "framerate_title": "FPS",
-        "frametime_title": "FT",
+        "framerate_title": "Framerate",
+        "frametime_title": "Frametime",
         "temp_unit": "C",
         "mem_unit": "GB",
         "bg_color": "#000000",
@@ -32,7 +38,7 @@ def get_config_payload():
         # 1. Cores CPU
         "cpu_title_color":      "#FFFFFF", # Branco
         "cpu_subtitle_1_color": "#757575", # Cinza
-        "cpu_subtitle_2_color": "#757575", # Azul Intel
+        "cpu_subtitle_2_color": "#B0BEC5", # Cinza
         "cpu_vals_color":       "#FFFFFF", # Branco
         "cpu_units_color":      "#B0BEC5", # Cinza claro
         "cpu_icon_color":       "#ED1C24", # Azul Intel (Ícone CPU)
@@ -40,7 +46,7 @@ def get_config_payload():
         # 2. Cores GPU
         "gpu_title_color":      "#FFFFFF", # Branco
         "gpu_subtitle_1_color": "#757575", # Cinza
-        "gpu_subtitle_2_color": "#757575", # Vermelho AMD
+        "gpu_subtitle_2_color": "#B0BEC5", # Cinza
         "gpu_vals_color":       "#FFFFFF", # Branco
         "gpu_units_color":      "#B0BEC5", # Cinza claro
         "gpu_icon_color":       "#ED1C24", # Vermelho AMD (Ícone GPU)
@@ -75,8 +81,8 @@ def generate_telemetry_data():
         "gpu_temp": random.randint(45, 68),
         "vram_use": round(random.uniform(4.5, 7.8), 1),
         
-        "framerate": fps,
-        "frametime": frametime
+        "fps": fps,
+        "ft": frametime
     }
 
 def main():
@@ -84,10 +90,25 @@ def main():
     print(f"Tentando conectar na porta {port} a {BAUD_RATE} bps...")
     
     try:
-        ser = serial.Serial(port, BAUD_RATE, timeout=1)
+        ser = serial.Serial(port, BAUD_RATE, timeout=2)
         time.sleep(2)
         
-        # 1. Envia Pacote de Configuração Inicial
+        # 1. Envia Pacote de Busca de Dispositivo (device_search)
+        search_data = get_device_search_payload()
+        search_payload = json.dumps(search_data) + "\n"
+        ser.write(search_payload.encode('utf-8'))
+        print(f"[SEARCH Enviado]: {search_payload.strip()}")
+        
+        # 2. Aguarda resposta device_info do firmware
+        response_line = ser.readline().decode('utf-8', errors='ignore').strip()
+        if response_line:
+            print(f"[DEVICE_INFO Recebido]: {response_line}")
+        else:
+            print("[AVISO]: Nenhuma resposta recebida para o search (dispositivo em modo escuta passiva ou inicializando).")
+
+        time.sleep(0.5)
+
+        # 3. Envia Pacote de Configuração Inicial
         config_data = get_config_payload()
         config_payload = json.dumps(config_data) + "\n"
         ser.write(config_payload.encode('utf-8'))
@@ -96,7 +117,7 @@ def main():
 
         print("\nEnviando telemetria 'data' a cada 500ms... (Ctrl+C para parar)\n")
         
-        # 2. Loop de telemetria leve
+        # 4. Loop de telemetria leve
         while True:
             data = generate_telemetry_data()
             payload = json.dumps(data) + "\n"

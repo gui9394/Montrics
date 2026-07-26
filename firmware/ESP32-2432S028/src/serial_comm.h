@@ -59,8 +59,8 @@ struct HardwareData {
     String ft_chart_color         = "#FFFFFF";
     String ft_icon_color          = "#FFD600";
     
-    int framerate = 0;
-    float frametime = 0.0f;
+    int fps = 0;
+    float ft = 0.0f;
     bool connected = false;
 };
 
@@ -70,6 +70,9 @@ void SerialComm_Init(unsigned long baud_rate = 115200);
 // Verifica e processa novos dados na serial. 
 // Retorna true se houver uma nova atualização de dados.
 bool SerialComm_Update(HardwareData* data);
+
+// Envia o payload device_info de resposta para o PC Host
+void SerialComm_SendDeviceInfo();
 
 // Obtém o timestamp da última recepção bem sucedida
 unsigned long SerialComm_GetLastUpdateMillis();

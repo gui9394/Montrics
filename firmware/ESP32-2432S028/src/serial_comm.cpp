@@ -11,6 +11,36 @@ void SerialComm_Init(unsigned long baud_rate) {
     inputBuffer.reserve(1024);
 }
 
+void SerialComm_SendDeviceInfo() {
+    JsonDocument doc;
+    doc["type"] = "device_info";
+    doc["device"] = "PcMon";
+    doc["version"] = "1.0.0";
+    doc["firmware"] = "ESP32-2432S028";
+    doc["display"] = "240x320";
+    doc["protocol_version"] = 1;
+
+    JsonArray cfg = doc.createNestedArray("config_supported");
+    cfg.add("cpu_title"); cfg.add("cpu_subtitle_1"); cfg.add("cpu_subtitle_2");
+    cfg.add("gpu_title"); cfg.add("gpu_subtitle_1"); cfg.add("gpu_subtitle_2");
+    cfg.add("framerate_title"); cfg.add("frametime_title");
+    cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("bg_color");
+    cfg.add("cpu_title_color"); cfg.add("cpu_subtitle_1_color"); cfg.add("cpu_subtitle_2_color");
+    cfg.add("cpu_vals_color"); cfg.add("cpu_units_color"); cfg.add("cpu_icon_color");
+    cfg.add("gpu_title_color"); cfg.add("gpu_subtitle_1_color"); cfg.add("gpu_subtitle_2_color");
+    cfg.add("gpu_vals_color"); cfg.add("gpu_units_color"); cfg.add("gpu_icon_color");
+    cfg.add("fps_title_color"); cfg.add("fps_val_color"); cfg.add("fps_unit_color"); cfg.add("fps_chart_color"); cfg.add("fps_icon_color");
+    cfg.add("ft_title_color"); cfg.add("ft_val_color"); cfg.add("ft_unit_color"); cfg.add("ft_chart_color"); cfg.add("ft_icon_color");
+
+    JsonArray dt = doc.createNestedArray("data_supported");
+    dt.add("cpu_use"); dt.add("cpu_clock"); dt.add("cpu_temp"); dt.add("ram_use");
+    dt.add("gpu_use"); dt.add("gpu_clock"); dt.add("gpu_temp"); dt.add("vram_use");
+    dt.add("fps"); dt.add("ft");
+
+    serializeJson(doc, Serial);
+    Serial.println();
+}
+
 bool SerialComm_Update(HardwareData* data) {
     bool updated = false;
 
@@ -25,8 +55,12 @@ bool SerialComm_Update(HardwareData* data) {
             if (!error) {
                 const char* type = doc["type"] | "";
 
+                // 0. Processa Pacote de Descoberta / Handshake ("device_search", "search", "ping")
+                if (strcmp(type, "device_search") == 0 || strcmp(type, "search") == 0 || strcmp(type, "ping") == 0) {
+                    SerialComm_SendDeviceInfo();
+                }
                 // 1. Processa Pacote de Configuração (Mensagem "config" ou se contiver chaves fixas)
-                if (strcmp(type, "config") == 0 || doc.containsKey("cpu_title") || doc.containsKey("cpu_brand") || doc.containsKey("temp_unit")) {
+                else if (strcmp(type, "config") == 0 || doc.containsKey("cpu_title") || doc.containsKey("cpu_brand") || doc.containsKey("temp_unit")) {
                     // CPU Titles/Subtitles (com fallback para chaves legadas)
                     if (doc.containsKey("cpu_title"))        data->cpu_title      = doc["cpu_title"].as<String>();
                     else if (doc.containsKey("cpu_model"))   data->cpu_title      = doc["cpu_model"].as<String>();
@@ -126,7 +160,7 @@ bool SerialComm_Update(HardwareData* data) {
                 }
 
                 // 2. Processa Pacote de Dados de Telemetria (Mensagem "data" ou sem tipo estipulado)
-                if (strcmp(type, "data") == 0 || doc.containsKey("cpu_use") || doc.containsKey("framerate") || strcmp(type, "config") != 0) {
+                if (strcmp(type, "data") == 0 || doc.containsKey("cpu_use") || doc.containsKey("fps") || doc.containsKey("framerate")) {
                     if (doc.containsKey("cpu_use"))   data->cpu_use   = doc["cpu_use"];
                     if (doc.containsKey("cpu_temp"))  data->cpu_temp  = doc["cpu_temp"];
                     if (doc.containsKey("cpu_clock")) data->cpu_clock = doc["cpu_clock"];
@@ -137,18 +171,23 @@ bool SerialComm_Update(HardwareData* data) {
                     if (doc.containsKey("gpu_clock")) data->gpu_clock = doc["gpu_clock"];
                     if (doc.containsKey("vram_use"))   data->vram_use  = doc["vram_use"];
 
-                    if (doc.containsKey("framerate")) data->framerate = doc["framerate"];
+                    // Suporta "fps" (novo) e "framerate" (legado)
+                    if (doc.containsKey("fps"))            data->fps = doc["fps"];
+                    else if (doc.containsKey("framerate")) data->fps = doc["framerate"];
 
-                    if (doc.containsKey("frametime")) {
-                        data->frametime = doc["frametime"];
-                    } else if (data->framerate > 0) {
-                        data->frametime = 1000.0f / data->framerate;
+                    // Suporta "ft" (novo) e "frametime" (legado)
+                    if (doc.containsKey("ft")) {
+                        data->ft = doc["ft"];
+                    } else if (doc.containsKey("frametime")) {
+                        data->ft = doc["frametime"];
+                    } else if (data->fps > 0) {
+                        data->ft = 1000.0f / data->fps;
                     }
+                    
+                    data->connected = true;
+                    lastUpdateMillis = millis();
+                    updated = true;
                 }
-                
-                data->connected = true;
-                lastUpdateMillis = millis();
-                updated = true;
             } else {
                 Serial.print("JSON Parse Error: ");
                 Serial.println(error.f_str());

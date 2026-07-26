@@ -342,24 +342,24 @@ void UI_Update(const HardwareData* data) {
     if (data->frametime_title.length() > 0) lv_label_set_text(label_ft_title, data->frametime_title.c_str());
 
     // Atualiza Valores de FPS e Frametime
-    snprintf(buf, sizeof(buf), "%d", data->framerate);
+    snprintf(buf, sizeof(buf), "%d", data->fps);
     lv_label_set_text(label_fps_val, buf);
 
-    snprintf(buf, sizeof(buf), "%.0f", data->frametime);
+    snprintf(buf, sizeof(buf), "%.0f", data->ft);
     lv_label_set_text(label_ft_val, buf);
 
     // Atualiza histórico em Ring Buffer
     if (history_count < HISTORY_POINTS) {
-        fps_history[history_count] = data->framerate;
-        ft_history[history_count]  = (int)data->frametime;
+        fps_history[history_count] = data->fps;
+        ft_history[history_count]  = (int)data->ft;
         history_count++;
     } else {
         for (int i = 0; i < HISTORY_POINTS - 1; i++) {
             fps_history[i] = fps_history[i + 1];
             ft_history[i]  = ft_history[i + 1];
         }
-        fps_history[HISTORY_POINTS - 1] = data->framerate;
-        ft_history[HISTORY_POINTS - 1]  = (int)data->frametime;
+        fps_history[HISTORY_POINTS - 1] = data->fps;
+        ft_history[HISTORY_POINTS - 1]  = (int)data->ft;
     }
 
     // ================ AUTO SCALING DINÂMICO PARA FPS ================
@@ -377,7 +377,7 @@ void UI_Update(const HardwareData* data) {
     int y_max_fps = max_fps + fps_margin;
 
     lv_chart_set_range(chart_fps, LV_CHART_AXIS_PRIMARY_Y, y_min_fps, y_max_fps);
-    lv_chart_set_next_value(chart_fps, ser_fps, data->framerate);
+    lv_chart_set_next_value(chart_fps, ser_fps, data->fps);
 
     // ================ AUTO SCALING DINÂMICO PARA FRAMETIME ================
     int min_ft = INT_MAX;
@@ -394,5 +394,5 @@ void UI_Update(const HardwareData* data) {
     int y_max_ft = max_ft + ft_margin;
 
     lv_chart_set_range(chart_ft, LV_CHART_AXIS_PRIMARY_Y, y_min_ft, y_max_ft);
-    lv_chart_set_next_value(chart_ft, ser_ft, (int)data->frametime);
+    lv_chart_set_next_value(chart_ft, ser_ft, (int)data->ft);
 }

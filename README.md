@@ -1,6 +1,6 @@
 # PcMon - Monitor de Hardware
 
-PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, Framerate e Frametime) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
+PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS e Frametime) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
 
 ---
 
@@ -8,8 +8,8 @@ PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, R
 
 O projeto é dividido em duas partes principais:
 
-1. **PC Host (Serviço de Coleta):** Um aplicativo rodando no PC (Windows/Linux) responsável por capturar dados dos sensores de hardware (temperatura, clock, uso de memória) e framerate/frametime da aplicação em foco. Esse serviço formata os dados em um pacote JSON e envia pela porta USB (Serial) para o microcontrolador.
-2. **Display/Firmware:** Um firmware embarcado, atualmente implementado para a placa ESP32-2432S028 ("Cheap Yellow Display"), que faz a leitura não-bloqueante da porta Serial, deserializa o JSON e desenha a interface gráfica em tempo real usando a biblioteca LVGL 8.
+1. **PC Host (Serviço de Coleta):** Um aplicativo rodando no PC (Windows/Linux) responsável por varrer as portas seriais do sistema, descobrir o display PcMon via handshake, capturar os dados dos sensores de hardware e enviar os pacotes JSON pela porta USB (Serial).
+2. **Display/Firmware:** Um firmware embarcado, atualmente implementado para a placa ESP32-2432S028 ("Cheap Yellow Display"), que faz a leitura não-bloqueante da porta Serial, responde a requisições de varredura `device_search`, deserializa o JSON e desenha a interface gráfica em tempo real usando a biblioteca LVGL 8.
 
 ---
 
@@ -27,9 +27,56 @@ O projeto é dividido em duas partes principais:
 ## Protocolo de Comunicação (Serial JSON)
 
 A comunicação utiliza a porta Serial a **115200 bps**.
-Para otimizar o tráfego, as mensagens são divididas em **dois tipos de payloads**:
+As mensagens são divididas em **três tipos de payloads**:
 
-### 1. Payload de Configuração (`"type": "config"`)
+---
+
+### 1. Payload de Descoberta (`"type": "device_search"` e `"type": "device_info"`)
+
+#### A. Requisição do Host PC (`"type": "device_search"`):
+Enviado pelo PC Host ao abrir e testar cada porta serial do sistema.
+
+```json
+{
+  "type": "device_search",
+  "device": "PcMon"
+}
+```
+
+#### B. Resposta do Display (`"type": "device_info"`):
+Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
+
+```json
+{
+  "type": "device_info",
+  "device": "PcMon",
+  "version": "1.0.0",
+  "firmware": "ESP32-2432S028",
+  "display": "240x320",
+  "protocol_version": 1,
+  "config_supported": [
+    "cpu_title", "cpu_subtitle_1", "cpu_subtitle_2",
+    "gpu_title", "gpu_subtitle_1", "gpu_subtitle_2",
+    "framerate_title", "frametime_title",
+    "temp_unit", "mem_unit", "bg_color",
+    "cpu_title_color", "cpu_subtitle_1_color", "cpu_subtitle_2_color",
+    "cpu_vals_color", "cpu_units_color", "cpu_icon_color",
+    "gpu_title_color", "gpu_subtitle_1_color", "gpu_subtitle_2_color",
+    "gpu_vals_color", "gpu_units_color", "gpu_icon_color",
+    "fps_title_color", "fps_val_color", "fps_unit_color", "fps_chart_color", "fps_icon_color",
+    "ft_title_color", "ft_val_color", "ft_unit_color", "ft_chart_color", "ft_icon_color"
+  ],
+  "data_supported": [
+    "cpu_use", "cpu_clock", "cpu_temp", "ram_use",
+    "gpu_use", "gpu_clock", "gpu_temp", "vram_use",
+    "fps", "ft"
+  ]
+}
+```
+
+---
+
+### 2. Payload de Configuração (`"type": "config"`)
 Enviado no início da conexão (ou quando as configurações de hardware mudarem). Define os títulos, subtítulos, cores e unidades de medida.
 
 ```json
@@ -109,7 +156,7 @@ Enviado no início da conexão (ou quando as configurações de hardware mudarem
 
 ---
 
-### 2. Payload de Telemetria (`"type": "data"`)
+### 3. Payload de Telemetria (`"type": "data"`)
 Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmicas.
 
 ```json
@@ -123,8 +170,8 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
   "gpu_clock": 2324,
   "gpu_temp": 45,
   "vram_use": 7.4,
-  "framerate": 112,
-  "frametime": 11
+  "fps": 112,
+  "ft": 11
 }
 ```
 
@@ -139,8 +186,8 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
 | `gpu_clock`| Clock da GPU (MHz)| Inteiro | `2324` |
 | `gpu_temp` | Temperatura GPU (°C) | Inteiro | `45` |
 | `vram_use` | Uso de VRAM (GB) | Float | `7.4` |
-| `framerate` | Framerate atual (FPS) | Inteiro | `112` |
-| `frametime`| Tempo de quadro (ms)| Float/Int | `11` |
+| `fps` | Framerate atual (FPS) | Inteiro | `112` |
+| `ft` | Tempo de quadro (ms) | Float/Int | `11` |
 
 ---
 
