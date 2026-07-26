@@ -20,10 +20,10 @@ void SerialComm_SendDeviceInfo() {
     doc["display"] = "240x320";
     doc["protocol_version"] = 1;
 
-    JsonArray cfg = doc.createNestedArray("config_supported");
+    JsonArray cfg = doc.createNestedArray("device_config_supported");
     cfg.add("cpu_title"); cfg.add("cpu_subtitle_1"); cfg.add("cpu_subtitle_2");
     cfg.add("gpu_title"); cfg.add("gpu_subtitle_1"); cfg.add("gpu_subtitle_2");
-    cfg.add("framerate_title"); cfg.add("frametime_title");
+    cfg.add("fps_title"); cfg.add("ft_title");
     cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("bg_color");
     cfg.add("cpu_title_color"); cfg.add("cpu_subtitle_1_color"); cfg.add("cpu_subtitle_2_color");
     cfg.add("cpu_vals_color"); cfg.add("cpu_units_color"); cfg.add("cpu_icon_color");
@@ -59,8 +59,8 @@ bool SerialComm_Update(HardwareData* data) {
                 if (strcmp(type, "device_search") == 0 || strcmp(type, "search") == 0 || strcmp(type, "ping") == 0) {
                     SerialComm_SendDeviceInfo();
                 }
-                // 1. Processa Pacote de Configuração (Mensagem "config" ou se contiver chaves fixas)
-                else if (strcmp(type, "config") == 0 || doc.containsKey("cpu_title") || doc.containsKey("cpu_brand") || doc.containsKey("temp_unit")) {
+                // 1. Processa Pacote de Configuração (Mensagem "device_config", "config" ou se contiver chaves fixas)
+                else if (strcmp(type, "device_config") == 0 || strcmp(type, "config") == 0 || doc.containsKey("cpu_title") || doc.containsKey("cpu_brand") || doc.containsKey("temp_unit")) {
                     // CPU Titles/Subtitles (com fallback para chaves legadas)
                     if (doc.containsKey("cpu_title"))        data->cpu_title      = doc["cpu_title"].as<String>();
                     else if (doc.containsKey("cpu_model"))   data->cpu_title      = doc["cpu_model"].as<String>();
@@ -79,9 +79,12 @@ bool SerialComm_Update(HardwareData* data) {
 
                     if (doc.containsKey("gpu_subtitle_2"))   data->gpu_subtitle_2 = doc["gpu_subtitle_2"].as<String>();
 
-                    // Framerate e Frametime Titles
-                    if (doc.containsKey("framerate_title")) data->framerate_title = doc["framerate_title"].as<String>();
-                    if (doc.containsKey("frametime_title")) data->frametime_title = doc["frametime_title"].as<String>();
+                    // FPS e FT Titles (com fallbacks)
+                    if (doc.containsKey("fps_title"))             data->fps_title = doc["fps_title"].as<String>();
+                    else if (doc.containsKey("framerate_title"))  data->fps_title = doc["framerate_title"].as<String>();
+
+                    if (doc.containsKey("ft_title"))              data->ft_title  = doc["ft_title"].as<String>();
+                    else if (doc.containsKey("frametime_title"))  data->ft_title  = doc["frametime_title"].as<String>();
 
                     if (doc.containsKey("temp_unit"))   data->temp_unit   = doc["temp_unit"].as<String>();
                     if (doc.containsKey("mem_unit"))    data->mem_unit    = doc["mem_unit"].as<String>();
@@ -114,14 +117,14 @@ bool SerialComm_Update(HardwareData* data) {
                     if (doc.containsKey("gpu_units_color")) data->gpu_units_color = doc["gpu_units_color"].as<String>();
                     if (doc.containsKey("gpu_icon_color"))  data->gpu_icon_color  = doc["gpu_icon_color"].as<String>();
 
-                    // 3. Framerate (FPS) Colors
+                    // 3. FPS Colors
                     if (doc.containsKey("fps_title_color")) data->fps_title_color = doc["fps_title_color"].as<String>();
                     if (doc.containsKey("fps_chart_color")) data->fps_chart_color = doc["fps_chart_color"].as<String>();
                     if (doc.containsKey("fps_val_color"))   data->fps_val_color   = doc["fps_val_color"].as<String>();
                     if (doc.containsKey("fps_unit_color"))  data->fps_unit_color  = doc["fps_unit_color"].as<String>();
                     if (doc.containsKey("fps_icon_color"))  data->fps_icon_color  = doc["fps_icon_color"].as<String>();
 
-                    // 4. Frametime (ms) Colors
+                    // 4. FT Colors
                     if (doc.containsKey("ft_title_color"))  data->ft_title_color  = doc["ft_title_color"].as<String>();
                     if (doc.containsKey("ft_chart_color"))  data->ft_chart_color  = doc["ft_chart_color"].as<String>();
                     if (doc.containsKey("ft_val_color"))    data->ft_val_color    = doc["ft_val_color"].as<String>();

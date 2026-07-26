@@ -20,8 +20,8 @@ struct HardwareData {
     int gpu_clock = 0;
     float vram_use = 0.0f;
     
-    String framerate_title = "Framerate";
-    String frametime_title = "Frametime";
+    String fps_title = "FPS";
+    String ft_title = "FT";
 
     String temp_unit = "C";
     String mem_unit = "GB";
@@ -45,14 +45,14 @@ struct HardwareData {
     String gpu_units_color        = "#888888";
     String gpu_icon_color         = "#FF5252";
 
-    // 3. Framerate (FPS)
+    // 3. FPS
     String fps_title_color        = "#FFFFFF";
     String fps_val_color          = "#FFFFFF";
     String fps_unit_color         = "#888888";
     String fps_chart_color        = "#FFFFFF";
     String fps_icon_color         = "#00E676";
 
-    // 4. Frametime (ms)
+    // 4. FT (ms)
     String ft_title_color         = "#FFFFFF";
     String ft_val_color           = "#FFFFFF";
     String ft_unit_color          = "#888888";

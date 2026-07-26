@@ -22,15 +22,15 @@ def get_device_search_payload():
 
 def get_config_payload():
     return {
-        "type": "config",
+        "type": "device_config",
         "cpu_title": "CPU",
         "cpu_subtitle_1": "Intel Core",
         "cpu_subtitle_2": "i5 11600K",
         "gpu_title": "GPU",
         "gpu_subtitle_1": "AMD Radeon",
         "gpu_subtitle_2": "RX 6600XT",
-        "framerate_title": "Framerate",
-        "frametime_title": "Frametime",
+        "fps_title": "Framerate",
+        "ft_title": "Frametime",
         "temp_unit": "C",
         "mem_unit": "GB",
         "bg_color": "#000000",
@@ -38,32 +38,32 @@ def get_config_payload():
         # 1. Cores CPU
         "cpu_title_color":      "#FFFFFF", # Branco
         "cpu_subtitle_1_color": "#757575", # Cinza
-        "cpu_subtitle_2_color": "#B0BEC5", # Cinza
+        "cpu_subtitle_2_color": "#0068B5", # Azul Intel
         "cpu_vals_color":       "#FFFFFF", # Branco
         "cpu_units_color":      "#B0BEC5", # Cinza claro
-        "cpu_icon_color":       "#ED1C24", # Azul Intel (Ícone CPU)
+        "cpu_icon_color":       "#0068B5", # Azul Intel (Ícone CPU)
         
         # 2. Cores GPU
         "gpu_title_color":      "#FFFFFF", # Branco
         "gpu_subtitle_1_color": "#757575", # Cinza
-        "gpu_subtitle_2_color": "#B0BEC5", # Cinza
+        "gpu_subtitle_2_color": "#ED1C24", # Vermelho AMD
         "gpu_vals_color":       "#FFFFFF", # Branco
         "gpu_units_color":      "#B0BEC5", # Cinza claro
         "gpu_icon_color":       "#ED1C24", # Vermelho AMD (Ícone GPU)
         
-        # 3. Cores Framerate
+        # 3. Cores FPS
         "fps_title_color": "#FFFFFF", # Branco
-        "fps_val_color":   "#FFFFFF", # Verde
+        "fps_val_color":   "#00E676", # Verde
         "fps_unit_color":  "#B0BEC5", # Cinza claro
-        "fps_chart_color": "#ED1C24", # Verde
-        "fps_icon_color":  "#ED1C24", # Verde (Ícone Framerate)
+        "fps_chart_color": "#00E676", # Verde
+        "fps_icon_color":  "#00E676", # Verde (Ícone FPS)
         
-        # 4. Cores Frametime
+        # 4. Cores FT
         "ft_title_color":  "#FFFFFF", # Branco
-        "ft_val_color":    "#FFFFFF", # Amarelo
+        "ft_val_color":    "#FFD600", # Amarelo
         "ft_unit_color":   "#B0BEC5", # Cinza claro
-        "ft_chart_color":  "#ED1C24", # Amarelo
-        "ft_icon_color":   "#ED1C24"  # Amarelo (Ícone Frametime)
+        "ft_chart_color":  "#FFD600", # Amarelo
+        "ft_icon_color":   "#FFD600"  # Amarelo (Ícone FT)
     }
 
 def generate_telemetry_data():
@@ -108,11 +108,11 @@ def main():
 
         time.sleep(0.5)
 
-        # 3. Envia Pacote de Configuração Inicial
+        # 3. Envia Pacote de Configuração Inicial (device_config)
         config_data = get_config_payload()
         config_payload = json.dumps(config_data) + "\n"
         ser.write(config_payload.encode('utf-8'))
-        print(f"[CONFIG Enviado]: {config_payload.strip()}")
+        print(f"[DEVICE_CONFIG Enviado]: {config_payload.strip()}")
         time.sleep(0.5)
 
         print("\nEnviando telemetria 'data' a cada 500ms... (Ctrl+C para parar)\n")

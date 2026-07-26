@@ -1,6 +1,6 @@
 # PcMon - Monitor de Hardware
 
-PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS e Frametime) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
+PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
 
 ---
 
@@ -20,7 +20,7 @@ O projeto é dividido em duas partes principais:
 - **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **20x20px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) posicionados à esquerda dos títulos.
 - **Coluna das Unidades:** Alinhada à ESQUERDA em **`X = 196px`** (Montserrat 12 Cinza). O texto mais longo `MHz` termina exatamente em `X = 224px` (4px dentro da borda limite de 228px).
 - **Coluna dos Valores:** Alinhada à DIREITA terminando em **`X = 192px`** (`X = -48px`, Montserrat 12 Branco), garantindo 4px de gap para as unidades.
-- **Gráficos em Tempo Real:** Linhas dinâmicas de histórico com auto-scaling automático no eixo Y para Framerate (FPS) e Frametime (ms).
+- **Gráficos em Tempo Real:** Linhas dinâmicas de histórico com auto-scaling automático no eixo Y para FPS e FT (ms).
 
 ---
 
@@ -54,10 +54,10 @@ Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
   "firmware": "ESP32-2432S028",
   "display": "240x320",
   "protocol_version": 1,
-  "config_supported": [
+  "device_config_supported": [
     "cpu_title", "cpu_subtitle_1", "cpu_subtitle_2",
     "gpu_title", "gpu_subtitle_1", "gpu_subtitle_2",
-    "framerate_title", "frametime_title",
+    "fps_title", "ft_title",
     "temp_unit", "mem_unit", "bg_color",
     "cpu_title_color", "cpu_subtitle_1_color", "cpu_subtitle_2_color",
     "cpu_vals_color", "cpu_units_color", "cpu_icon_color",
@@ -76,20 +76,20 @@ Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
 
 ---
 
-### 2. Payload de Configuração (`"type": "config"`)
+### 2. Payload de Configuração (`"type": "device_config"`)
 Enviado no início da conexão (ou quando as configurações de hardware mudarem). Define os títulos, subtítulos, cores e unidades de medida.
 
 ```json
 {
-  "type": "config",
+  "type": "device_config",
   "cpu_title": "CPU",
   "cpu_subtitle_1": "Intel Core",
   "cpu_subtitle_2": "i5 11600K",
   "gpu_title": "GPU",
   "gpu_subtitle_1": "AMD Radeon",
   "gpu_subtitle_2": "RX 6600XT",
-  "framerate_title": "Framerate",
-  "frametime_title": "Frametime",
+  "fps_title": "Framerate",
+  "ft_title": "Frametime",
   "temp_unit": "C",
   "mem_unit": "GB",
   "bg_color": "#000000",
@@ -126,8 +126,8 @@ Enviado no início da conexão (ou quando as configurações de hardware mudarem
 | `gpu_title` | Título da Seção GPU | String | `"GPU"` |
 | `gpu_subtitle_1` | Subtítulo 1 da GPU | String | `""` |
 | `gpu_subtitle_2` | Subtítulo 2 da GPU | String | `""` |
-| `framerate_title` | Título do Framerate | String | `"Framerate"` |
-| `frametime_title` | Título do Frametime | String | `"Frametime"` |
+| `fps_title` | Título do FPS | String | `"FPS"` |
+| `ft_title` | Título do FT | String | `"FT"` |
 | `temp_unit` | Unidade de Temperatura | String | `"C"` |
 | `mem_unit` | Unidade de Memória | String | `"GB"` |
 | `bg_color` | Cor do Fundo da Tela | Hex | `"#000000"` |
@@ -143,16 +143,16 @@ Enviado no início da conexão (ou quando as configurações de hardware mudarem
 | `gpu_vals_color`  | Cor dos Números da GPU | Hex | `"#FFFFFF"` |
 | `gpu_units_color` | Cor das Unidades da GPU | Hex | `"#888888"` |
 | `gpu_icon_color`  | Cor do Ícone da GPU | Hex | `"#FF5252"` |
-| `fps_title_color` | Cor do Título Framerate | Hex | `"#FFFFFF"` |
-| `fps_val_color`   | Cor do Valor do Framerate | Hex | `"#FFFFFF"` |
+| `fps_title_color` | Cor do Título FPS | Hex | `"#FFFFFF"` |
+| `fps_val_color`   | Cor do Valor do FPS | Hex | `"#FFFFFF"` |
 | `fps_unit_color`  | Cor da Unidade ("fps") | Hex | `"#888888"` |
 | `fps_chart_color` | Cor da Linha/Área do Gráfico FPS | Hex | `"#FFFFFF"` |
-| `fps_icon_color`  | Cor do Ícone do Framerate | Hex | `"#00E676"` |
-| `ft_title_color`  | Cor do Título Frametime | Hex | `"#FFFFFF"` |
-| `ft_val_color`    | Cor do Valor do Frametime | Hex | `"#FFFFFF"` |
+| `fps_icon_color`  | Cor do Ícone do FPS | Hex | `"#00E676"` |
+| `ft_title_color`  | Cor do Título FT | Hex | `"#FFFFFF"` |
+| `ft_val_color`    | Cor do Valor do FT | Hex | `"#FFFFFF"` |
 | `ft_unit_color`   | Cor da Unidade ("ms") | Hex | `"#888888"` |
 | `ft_chart_color`  | Cor da Linha/Área do Gráfico FT | Hex | `"#FFFFFF"` |
-| `ft_icon_color`   | Cor do Ícone do Frametime | Hex | `"#FFD600"` |
+| `ft_icon_color`   | Cor do Ícone do FT | Hex | `"#FFD600"` |
 
 ---
 

@@ -24,6 +24,11 @@ Este diretório contém o código-fonte do firmware de monitoramento para a plac
 - **Coluna de Valores:** Alinhada à direita em `X = 192px` (`X = -48px`, Montserrat 12 Branco).
 - **Recolorização Dinâmica de Ícones:** Todos os ícones suportam recolorização RGB individual via estilo de recolor do LVGL (`cpu_icon_color`, `gpu_icon_color`, `fps_icon_color`, `ft_icon_color`).
 
+## Protocolo & Descoberta Serial
+
+- **Handshake de Descoberta:** Responde a requisições `"device_search"` enviando o pacote `"device_info"` com metadados do hardware e as listas de chaves suportadas (`config_supported` e `data_supported`).
+- **Telemetria:** Suporta o recebimento dos pacotes `"config"` e `"data"` (com as chaves `"fps"` e `"ft"`).
+
 ## Compilação e Instalação
 
 1. Abra a pasta `firmware/ESP32-2432S028` no VS Code com a extensão do **PlatformIO** instalada.
@@ -35,7 +40,7 @@ Este diretório contém o código-fonte do firmware de monitoramento para a plac
 
 - `src/main.cpp`: Ponto de entrada, inicialização e loop de tarefas (LVGL + leitura serial).
 - `src/display_hal.cpp / .h`: Camada de abstração de hardware para o TFT_eSPI (pinagem e buffer do LVGL).
-- `src/serial_comm.cpp / .h`: Leitura não-bloqueante da porta Serial e deserialização JSON de pacotes `config` e `data`.
+- `src/serial_comm.cpp / .h`: Leitura não-bloqueante da porta Serial, resposta a `device_search` com `device_info` e parsing JSON dos pacotes `config` e `data`.
 - `src/ui.cpp / .h`: Construção da UI no LVGL, alinhamentos, gráficos de linhas e atualização dinâmica de telemetria.
 - `src/icons/`: Arquivos C de imagens dos ícones (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`).
 - `include/User_Setup.h`: Definições customizadas obrigatórias de pinos do display exigidas pelo TFT_eSPI.

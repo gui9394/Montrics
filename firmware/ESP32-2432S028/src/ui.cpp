@@ -32,14 +32,14 @@ static lv_obj_t* label_gpu_sub2;
 static lv_obj_t* label_gpu_vals;
 static lv_obj_t* label_gpu_units;
 
-// Framerate (FPS)
+// FPS
 static lv_obj_t* label_fps_title;
 static lv_obj_t* label_fps_val;
 static lv_obj_t* label_fps_unit;
 static lv_obj_t* chart_fps;
 static lv_chart_series_t* ser_fps;
 
-// Frametime (ms)
+// FT (ms)
 static lv_obj_t* label_ft_title;
 static lv_obj_t* label_ft_val;
 static lv_obj_t* label_ft_unit;
@@ -151,15 +151,15 @@ void UI_Init() {
     lv_obj_set_style_text_color(label_gpu_vals, lv_color_white(), 0);
     lv_obj_align(label_gpu_vals, LV_ALIGN_TOP_RIGHT, -44, 89);
 
-    // ================= 3. SEÇÃO FRAMERATE (Y: 166px .. 231px) =================
-    // Ícone Framerate (20x20px) -> Alinhado em X=12, Y=166
+    // ================= 3. SEÇÃO FPS (Y: 166px .. 231px) =================
+    // Ícone FPS (20x20px) -> Alinhado em X=12, Y=166
     img_fps = lv_img_create(scr);
     lv_img_set_src(img_fps, &framerate);
     lv_obj_align(img_fps, LV_ALIGN_TOP_LEFT, 12, 166);
 
-    // Título Framerate -> Alinhado em X=36, Y=165 (Fonte 16)
+    // Título FPS -> Alinhado em X=36, Y=165 (Fonte 16)
     label_fps_title = lv_label_create(scr);
-    lv_label_set_text(label_fps_title, "Framerate");
+    lv_label_set_text(label_fps_title, "FPS");
     lv_obj_set_style_text_font(label_fps_title, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(label_fps_title, lv_color_white(), 0);
     lv_obj_align(label_fps_title, LV_ALIGN_TOP_LEFT, 36, 165);
@@ -171,7 +171,7 @@ void UI_Init() {
     lv_obj_set_style_text_color(label_fps_unit, lv_palette_main(LV_PALETTE_GREY), 0);
     lv_obj_align(label_fps_unit, LV_ALIGN_TOP_LEFT, 202, 165);
 
-    // Valor Framerate -> Alinhado à DIREITA em X=-44px (196px), Y=165px (Fonte 12)
+    // Valor FPS -> Alinhado à DIREITA em X=-44px (196px), Y=165px (Fonte 12)
     label_fps_val = lv_label_create(scr);
     lv_label_set_text(label_fps_val, "--");
     lv_obj_set_style_text_font(label_fps_val, &lv_font_montserrat_12, 0);
@@ -179,7 +179,7 @@ void UI_Init() {
     lv_obj_set_style_text_color(label_fps_val, lv_color_white(), 0);
     lv_obj_align(label_fps_val, LV_ALIGN_TOP_RIGHT, -44, 165);
 
-    // Gráfico de Framerate (216x47px) -> Alinhado em Y=184
+    // Gráfico de FPS (216x47px) -> Alinhado em Y=184
     chart_fps = lv_chart_create(scr);
     lv_obj_set_size(chart_fps, 216, 47);
     lv_obj_align(chart_fps, LV_ALIGN_TOP_MID, 0, 184);
@@ -196,15 +196,15 @@ void UI_Init() {
     
     ser_fps = lv_chart_add_series(chart_fps, lv_color_white(), LV_CHART_AXIS_PRIMARY_Y);
 
-    // ================= 4. SEÇÃO FRAMETIME (Y: 243px .. 308px) =================
-    // Ícone Frametime (20x20px) -> Alinhado em X=12, Y=243
+    // ================= 4. SEÇÃO FT (Y: 243px .. 308px) =================
+    // Ícone FT (20x20px) -> Alinhado em X=12, Y=243
     img_ft = lv_img_create(scr);
     lv_img_set_src(img_ft, &frametime);
     lv_obj_align(img_ft, LV_ALIGN_TOP_LEFT, 12, 243);
 
-    // Título Frametime -> Alinhado em X=36, Y=242 (Fonte 16)
+    // Título FT -> Alinhado em X=36, Y=242 (Fonte 16)
     label_ft_title = lv_label_create(scr);
-    lv_label_set_text(label_ft_title, "Frametime");
+    lv_label_set_text(label_ft_title, "FT");
     lv_obj_set_style_text_font(label_ft_title, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(label_ft_title, lv_color_white(), 0);
     lv_obj_align(label_ft_title, LV_ALIGN_TOP_LEFT, 36, 242);
@@ -216,7 +216,7 @@ void UI_Init() {
     lv_obj_set_style_text_color(label_ft_unit, lv_palette_main(LV_PALETTE_GREY), 0);
     lv_obj_align(label_ft_unit, LV_ALIGN_TOP_LEFT, 202, 242);
 
-    // Valor Frametime -> Alinhado à DIREITA em X=-44px (196px), Y=242px (Fonte 12)
+    // Valor FT -> Alinhado à DIREITA em X=-44px (196px), Y=242px (Fonte 12)
     label_ft_val = lv_label_create(scr);
     lv_label_set_text(label_ft_val, "--");
     lv_obj_set_style_text_font(label_ft_val, &lv_font_montserrat_12, 0);
@@ -224,7 +224,7 @@ void UI_Init() {
     lv_obj_set_style_text_color(label_ft_val, lv_color_white(), 0);
     lv_obj_align(label_ft_val, LV_ALIGN_TOP_RIGHT, -44, 242);
 
-    // Gráfico de Frametime (216x47px) -> Alinhado em Y=261
+    // Gráfico de FT (216x47px) -> Alinhado em Y=261
     chart_ft = lv_chart_create(scr);
     lv_obj_set_size(chart_ft, 216, 47);
     lv_obj_align(chart_ft, LV_ALIGN_TOP_MID, 0, 261);
@@ -285,23 +285,23 @@ void UI_Update(const HardwareData* data) {
     lv_obj_set_style_img_recolor(img_gpu, parse_hex_color(data->gpu_icon_color, lv_color_hex(0xFF5252)), 0);
     lv_obj_set_style_img_recolor_opa(img_gpu, LV_OPA_COVER, 0);
 
-    // 3. Framerate (FPS) Colors
+    // 3. FPS Colors
     lv_obj_set_style_text_color(label_fps_title, parse_hex_color(data->fps_title_color, lv_color_white()), 0);
     lv_obj_set_style_text_color(label_fps_val,   parse_hex_color(data->fps_val_color,   lv_color_white()), 0);
     lv_obj_set_style_text_color(label_fps_unit,  parse_hex_color(data->fps_unit_color,  lv_palette_main(LV_PALETTE_GREY)), 0);
     ser_fps->color = parse_hex_color(data->fps_chart_color, lv_color_white());
 
-    // Ícone do Framerate
+    // Ícone do FPS
     lv_obj_set_style_img_recolor(img_fps, parse_hex_color(data->fps_icon_color, lv_color_hex(0x00E676)), 0);
     lv_obj_set_style_img_recolor_opa(img_fps, LV_OPA_COVER, 0);
 
-    // 4. Frametime (ms) Colors
+    // 4. FT (ms) Colors
     lv_obj_set_style_text_color(label_ft_title, parse_hex_color(data->ft_title_color, lv_color_white()), 0);
     lv_obj_set_style_text_color(label_ft_val,   parse_hex_color(data->ft_val_color,   lv_color_white()), 0);
     lv_obj_set_style_text_color(label_ft_unit,  parse_hex_color(data->ft_unit_color,  lv_palette_main(LV_PALETTE_GREY)), 0);
     ser_ft->color = parse_hex_color(data->ft_chart_color, lv_color_white());
 
-    // Ícone do Frametime
+    // Ícone do FT
     lv_obj_set_style_img_recolor(img_ft, parse_hex_color(data->ft_icon_color, lv_color_hex(0xFFD600)), 0);
     lv_obj_set_style_img_recolor_opa(img_ft, LV_OPA_COVER, 0);
 
@@ -337,11 +337,11 @@ void UI_Update(const HardwareData* data) {
              data->gpu_use, data->gpu_clock, data->gpu_temp, data->vram_use);
     lv_label_set_text(label_gpu_vals, buf);
 
-    // Títulos de Framerate e Frametime
-    if (data->framerate_title.length() > 0) lv_label_set_text(label_fps_title, data->framerate_title.c_str());
-    if (data->frametime_title.length() > 0) lv_label_set_text(label_ft_title, data->frametime_title.c_str());
+    // Títulos de FPS e FT
+    if (data->fps_title.length() > 0) lv_label_set_text(label_fps_title, data->fps_title.c_str());
+    if (data->ft_title.length() > 0)  lv_label_set_text(label_ft_title,  data->ft_title.c_str());
 
-    // Atualiza Valores de FPS e Frametime
+    // Atualiza Valores de FPS e FT
     snprintf(buf, sizeof(buf), "%d", data->fps);
     lv_label_set_text(label_fps_val, buf);
 
@@ -379,7 +379,7 @@ void UI_Update(const HardwareData* data) {
     lv_chart_set_range(chart_fps, LV_CHART_AXIS_PRIMARY_Y, y_min_fps, y_max_fps);
     lv_chart_set_next_value(chart_fps, ser_fps, data->fps);
 
-    // ================ AUTO SCALING DINÂMICO PARA FRAMETIME ================
+    // ================ AUTO SCALING DINÂMICO PARA FT ================
     int min_ft = INT_MAX;
     int max_ft = INT_MIN;
     for (int i = 0; i < history_count; i++) {
