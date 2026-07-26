@@ -1,0 +1,181 @@
+#include "serial_comm.h"
+#include <ArduinoJson.h>
+
+static unsigned long lastUpdateMillis = 0;
+static String inputBuffer = "";
+
+void SerialComm_Init(unsigned long baud_rate) {
+    Serial.begin(baud_rate);
+    // Timeout pequeno para não bloquear
+    Serial.setTimeout(10);
+    inputBuffer.reserve(1024);
+}
+
+bool SerialComm_Update(HardwareData* data) {
+    bool updated = false;
+
+    // Leitura assíncrona até encontrar quebra de linha
+    while (Serial.available() > 0) {
+        char inChar = (char)Serial.read();
+        if (inChar == '\n') {
+            // Fim de um pacote, tenta fazer o parse
+            JsonDocument doc;
+            DeserializationError error = deserializeJson(doc, inputBuffer);
+
+            if (!error) {
+                const char* type = doc["type"] | "";
+
+                // 1. Processa Pacote de Configuração (Mensagem "config" ou se contiver chaves fixas)
+                if (strcmp(type, "config") == 0 || doc.containsKey("cpu_title") || doc.containsKey("cpu_brand") || doc.containsKey("temp_unit")) {
+                    // CPU Titles/Subtitles (com fallback para chaves legadas)
+                    if (doc.containsKey("cpu_title"))        data->cpu_title      = doc["cpu_title"].as<String>();
+                    else if (doc.containsKey("cpu_model"))   data->cpu_title      = doc["cpu_model"].as<String>();
+
+                    if (doc.containsKey("cpu_subtitle_1"))   data->cpu_subtitle_1 = doc["cpu_subtitle_1"].as<String>();
+                    else if (doc.containsKey("cpu_brand"))   data->cpu_subtitle_1 = doc["cpu_brand"].as<String>();
+
+                    if (doc.containsKey("cpu_subtitle_2"))   data->cpu_subtitle_2 = doc["cpu_subtitle_2"].as<String>();
+
+                    // GPU Titles/Subtitles (com fallback para chaves legadas)
+                    if (doc.containsKey("gpu_title"))        data->gpu_title      = doc["gpu_title"].as<String>();
+                    else if (doc.containsKey("gpu_model"))   data->gpu_title      = doc["gpu_model"].as<String>();
+
+                    if (doc.containsKey("gpu_subtitle_1"))   data->gpu_subtitle_1 = doc["gpu_subtitle_1"].as<String>();
+                    else if (doc.containsKey("gpu_brand"))   data->gpu_subtitle_1 = doc["gpu_brand"].as<String>();
+
+                    if (doc.containsKey("gpu_subtitle_2"))   data->gpu_subtitle_2 = doc["gpu_subtitle_2"].as<String>();
+
+                    // Framerate e Frametime Titles
+                    if (doc.containsKey("framerate_title")) data->framerate_title = doc["framerate_title"].as<String>();
+                    if (doc.containsKey("frametime_title")) data->frametime_title = doc["frametime_title"].as<String>();
+
+                    if (doc.containsKey("temp_unit"))   data->temp_unit   = doc["temp_unit"].as<String>();
+                    if (doc.containsKey("mem_unit"))    data->mem_unit    = doc["mem_unit"].as<String>();
+                    
+                    if (doc.containsKey("bg_color"))    data->bg_color    = doc["bg_color"].as<String>();
+
+                    // 1. CPU Colors
+                    if (doc.containsKey("cpu_title_color"))      data->cpu_title_color      = doc["cpu_title_color"].as<String>();
+                    else if (doc.containsKey("cpu_model_color")) data->cpu_title_color      = doc["cpu_model_color"].as<String>();
+
+                    if (doc.containsKey("cpu_subtitle_1_color")) data->cpu_subtitle_1_color = doc["cpu_subtitle_1_color"].as<String>();
+                    else if (doc.containsKey("cpu_brand_color")) data->cpu_subtitle_1_color = doc["cpu_brand_color"].as<String>();
+
+                    if (doc.containsKey("cpu_subtitle_2_color")) data->cpu_subtitle_2_color = doc["cpu_subtitle_2_color"].as<String>();
+                    
+                    if (doc.containsKey("cpu_vals_color"))  data->cpu_vals_color  = doc["cpu_vals_color"].as<String>();
+                    if (doc.containsKey("cpu_units_color")) data->cpu_units_color = doc["cpu_units_color"].as<String>();
+                    if (doc.containsKey("cpu_icon_color"))  data->cpu_icon_color  = doc["cpu_icon_color"].as<String>();
+
+                    // 2. GPU Colors
+                    if (doc.containsKey("gpu_title_color"))      data->gpu_title_color      = doc["gpu_title_color"].as<String>();
+                    else if (doc.containsKey("gpu_model_color")) data->gpu_title_color      = doc["gpu_model_color"].as<String>();
+
+                    if (doc.containsKey("gpu_subtitle_1_color")) data->gpu_subtitle_1_color = doc["gpu_subtitle_1_color"].as<String>();
+                    else if (doc.containsKey("gpu_brand_color")) data->gpu_subtitle_1_color = doc["gpu_brand_color"].as<String>();
+
+                    if (doc.containsKey("gpu_subtitle_2_color")) data->gpu_subtitle_2_color = doc["gpu_subtitle_2_color"].as<String>();
+                    
+                    if (doc.containsKey("gpu_vals_color"))  data->gpu_vals_color  = doc["gpu_vals_color"].as<String>();
+                    if (doc.containsKey("gpu_units_color")) data->gpu_units_color = doc["gpu_units_color"].as<String>();
+                    if (doc.containsKey("gpu_icon_color"))  data->gpu_icon_color  = doc["gpu_icon_color"].as<String>();
+
+                    // 3. Framerate (FPS) Colors
+                    if (doc.containsKey("fps_title_color")) data->fps_title_color = doc["fps_title_color"].as<String>();
+                    if (doc.containsKey("fps_chart_color")) data->fps_chart_color = doc["fps_chart_color"].as<String>();
+                    if (doc.containsKey("fps_val_color"))   data->fps_val_color   = doc["fps_val_color"].as<String>();
+                    if (doc.containsKey("fps_unit_color"))  data->fps_unit_color  = doc["fps_unit_color"].as<String>();
+                    if (doc.containsKey("fps_icon_color"))  data->fps_icon_color  = doc["fps_icon_color"].as<String>();
+
+                    // 4. Frametime (ms) Colors
+                    if (doc.containsKey("ft_title_color"))  data->ft_title_color  = doc["ft_title_color"].as<String>();
+                    if (doc.containsKey("ft_chart_color"))  data->ft_chart_color  = doc["ft_chart_color"].as<String>();
+                    if (doc.containsKey("ft_val_color"))    data->ft_val_color    = doc["ft_val_color"].as<String>();
+                    if (doc.containsKey("ft_unit_color"))   data->ft_unit_color   = doc["ft_unit_color"].as<String>();
+                    if (doc.containsKey("ft_icon_color"))   data->ft_icon_color   = doc["ft_icon_color"].as<String>();
+
+                    // Fallbacks para compatibilidade com chaves de grupos
+                    if (doc.containsKey("cpu_color")) {
+                        data->cpu_title_color = doc["cpu_color"].as<String>();
+                        data->cpu_vals_color  = doc["cpu_color"].as<String>();
+                    }
+                    if (doc.containsKey("gpu_color")) {
+                        data->gpu_title_color = doc["gpu_color"].as<String>();
+                        data->gpu_vals_color  = doc["gpu_color"].as<String>();
+                    }
+                    if (doc.containsKey("fps_color")) {
+                        data->fps_title_color = doc["fps_color"].as<String>();
+                        data->fps_chart_color = doc["fps_color"].as<String>();
+                        data->fps_val_color   = doc["fps_color"].as<String>();
+                    }
+                    if (doc.containsKey("ft_color")) {
+                        data->ft_title_color  = doc["ft_color"].as<String>();
+                        data->ft_chart_color  = doc["ft_color"].as<String>();
+                        data->ft_val_color    = doc["ft_color"].as<String>();
+                    }
+                    if (doc.containsKey("label_color")) {
+                        data->cpu_subtitle_1_color = doc["label_color"].as<String>();
+                        data->cpu_subtitle_2_color = doc["label_color"].as<String>();
+                        data->cpu_units_color      = doc["label_color"].as<String>();
+                        data->gpu_subtitle_1_color = doc["label_color"].as<String>();
+                        data->gpu_subtitle_2_color = doc["label_color"].as<String>();
+                        data->gpu_units_color      = doc["label_color"].as<String>();
+                        data->fps_unit_color       = doc["label_color"].as<String>();
+                        data->ft_unit_color        = doc["label_color"].as<String>();
+                    }
+                }
+
+                // 2. Processa Pacote de Dados de Telemetria (Mensagem "data" ou sem tipo estipulado)
+                if (strcmp(type, "data") == 0 || doc.containsKey("cpu_use") || doc.containsKey("framerate") || strcmp(type, "config") != 0) {
+                    if (doc.containsKey("cpu_use"))   data->cpu_use   = doc["cpu_use"];
+                    if (doc.containsKey("cpu_temp"))  data->cpu_temp  = doc["cpu_temp"];
+                    if (doc.containsKey("cpu_clock")) data->cpu_clock = doc["cpu_clock"];
+                    if (doc.containsKey("ram_use"))    data->ram_use   = doc["ram_use"];
+
+                    if (doc.containsKey("gpu_use"))   data->gpu_use   = doc["gpu_use"];
+                    if (doc.containsKey("gpu_temp"))  data->gpu_temp  = doc["gpu_temp"];
+                    if (doc.containsKey("gpu_clock")) data->gpu_clock = doc["gpu_clock"];
+                    if (doc.containsKey("vram_use"))   data->vram_use  = doc["vram_use"];
+
+                    if (doc.containsKey("framerate")) data->framerate = doc["framerate"];
+
+                    if (doc.containsKey("frametime")) {
+                        data->frametime = doc["frametime"];
+                    } else if (data->framerate > 0) {
+                        data->frametime = 1000.0f / data->framerate;
+                    }
+                }
+                
+                data->connected = true;
+                lastUpdateMillis = millis();
+                updated = true;
+            } else {
+                Serial.print("JSON Parse Error: ");
+                Serial.println(error.f_str());
+            }
+            
+            // Limpa o buffer para o próximo pacote
+            inputBuffer = "";
+        } else if (inChar != '\r') {
+            // Adiciona char ao buffer
+            if(inputBuffer.length() < 1000) {
+                inputBuffer += inChar;
+            } else {
+                // Buffer overflow, descarta o que temos para evitar travar
+                inputBuffer = "";
+            }
+        }
+    }
+    
+    // Verifica timeout (ex: 3 segundos sem receber nada, considera desconectado)
+    if (data->connected && (millis() - lastUpdateMillis > 3000)) {
+        data->connected = false;
+        updated = true; // Força atualização da UI para mostrar erro
+    }
+
+    return updated;
+}
+
+unsigned long SerialComm_GetLastUpdateMillis() {
+    return lastUpdateMillis;
+}
