@@ -1,0 +1,28 @@
+CC=gcc
+CFLAGS=-fPIC -shared -Wall -O2
+INCLUDES=-I/usr/include
+USER_INSTALL_DIR=$(HOME)/.local/share/vulkan/implicit_layer.d
+SYSTEM_INSTALL_DIR=/etc/vulkan/implicit_layer.d
+
+all: pcmon_telemetry.so pcmon_telemetry_32.so
+
+pcmon_telemetry.so: vk_pcmon_layer.c
+	$(CC) $(CFLAGS) $(INCLUDES) $< -o $@
+
+pcmon_telemetry_32.so: vk_pcmon_layer.c
+	$(CC) -m32 $(CFLAGS) $(INCLUDES) $< -o $@
+
+install: all
+	mkdir -p $(USER_INSTALL_DIR)
+	cp pcmon_telemetry.so pcmon_telemetry.json $(USER_INSTALL_DIR)/
+	cp pcmon_telemetry_32.so pcmon_telemetry_32.json $(USER_INSTALL_DIR)/
+	@echo "Layers (32 e 64 bits) instaladas em $(USER_INSTALL_DIR) com sucesso!"
+
+install-system: all
+	sudo mkdir -p $(SYSTEM_INSTALL_DIR)
+	sudo cp pcmon_telemetry.so pcmon_telemetry.json $(SYSTEM_INSTALL_DIR)/
+	sudo cp pcmon_telemetry_32.so pcmon_telemetry_32.json $(SYSTEM_INSTALL_DIR)/
+	@echo "Layers (32 e 64 bits) instaladas em nível de sistema em $(SYSTEM_INSTALL_DIR) com sucesso!"
+
+clean:
+	rm -f pcmon_telemetry.so pcmon_telemetry_32.so pcmon_telemetry_layer.so pcmon_telemetry_layer_32.so libVkLayer_pcmon.so libVkLayer_pcmon32.so

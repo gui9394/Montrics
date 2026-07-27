@@ -251,6 +251,24 @@ static lv_color_t parse_hex_color(const String& hex_str, lv_color_t default_colo
     return lv_color_hex(val);
 }
 
+static void format_section_vals(char* out, size_t size, int use, float clock, int temp, float mem, const String& freq_unit, const String& mem_unit) {
+    char clock_str[16];
+    if (freq_unit.equalsIgnoreCase("GHz")) {
+        snprintf(clock_str, sizeof(clock_str), "%.2f", clock);
+    } else {
+        snprintf(clock_str, sizeof(clock_str), "%.0f", clock);
+    }
+
+    char mem_str[16];
+    if (mem_unit.equalsIgnoreCase("MB")) {
+        snprintf(mem_str, sizeof(mem_str), "%.0f", mem);
+    } else {
+        snprintf(mem_str, sizeof(mem_str), "%.1f", mem);
+    }
+
+    snprintf(out, size, "%d\n%s\n%d\n%s", use, clock_str, temp, mem_str);
+}
+
 void UI_Update(const HardwareData* data) {
     if (!data->connected) {
         DisplayHAL_SetBacklight(false);
@@ -307,19 +325,31 @@ void UI_Update(const HardwareData* data) {
 
     char buf[128];
 
+
     // Textos de Título e Subtítulos CPU
     if (data->cpu_title.length() > 0) lv_label_set_text(label_cpu_title, data->cpu_title.c_str());
     lv_label_set_text(label_cpu_sub1, data->cpu_subtitle_1.c_str());
     lv_label_set_text(label_cpu_sub2, data->cpu_subtitle_2.c_str());
 
-    // Atualiza Unidades CPU
-    snprintf(buf, sizeof(buf), "%%\nMHz\n°%s\n%s", 
-             data->temp_unit.c_str(), data->mem_unit.c_str());
+    // Prepara a unidade de temperatura (Kelvin 'K' não usa símbolo '°')
+    String temp_unit_str = data->temp_unit;
+    String formatted_temp_unit;
+    if (temp_unit_str.equalsIgnoreCase("K") || temp_unit_str.equalsIgnoreCase("Kelvin")) {
+        formatted_temp_unit = "K";
+    } else if (temp_unit_str.startsWith("°") || temp_unit_str.startsWith("\xC2\xB0")) {
+        formatted_temp_unit = temp_unit_str;
+    } else {
+        formatted_temp_unit = "°" + temp_unit_str;
+    }
+
+    // Atualiza Unidades CPU & GPU (frequência dinamicamente GHz / MHz)
+    snprintf(buf, sizeof(buf), "%%\n%s\n%s\n%s", 
+             data->freq_unit.c_str(), formatted_temp_unit.c_str(), data->mem_unit.c_str());
     lv_label_set_text(label_cpu_units, buf);
+    lv_label_set_text(label_gpu_units, buf);
 
     // Atualiza Valores CPU
-    snprintf(buf, sizeof(buf), "%d\n%d\n%d\n%.1f", 
-             data->cpu_use, data->cpu_clock, data->cpu_temp, data->ram_use);
+    format_section_vals(buf, sizeof(buf), data->cpu_use, data->cpu_clock, data->cpu_temp, data->ram_use, data->freq_unit, data->mem_unit);
     lv_label_set_text(label_cpu_vals, buf);
 
     // Textos de Título e Subtítulos GPU
@@ -327,15 +357,10 @@ void UI_Update(const HardwareData* data) {
     lv_label_set_text(label_gpu_sub1, data->gpu_subtitle_1.c_str());
     lv_label_set_text(label_gpu_sub2, data->gpu_subtitle_2.c_str());
 
-    // Atualiza Unidades GPU
-    snprintf(buf, sizeof(buf), "%%\nMHz\n°%s\n%s", 
-             data->temp_unit.c_str(), data->mem_unit.c_str());
-    lv_label_set_text(label_gpu_units, buf);
-
     // Atualiza Valores GPU
-    snprintf(buf, sizeof(buf), "%d\n%d\n%d\n%.1f", 
-             data->gpu_use, data->gpu_clock, data->gpu_temp, data->vram_use);
+    format_section_vals(buf, sizeof(buf), data->gpu_use, data->gpu_clock, data->gpu_temp, data->vram_use, data->freq_unit, data->mem_unit);
     lv_label_set_text(label_gpu_vals, buf);
+
 
     // Títulos de FPS e FT
     if (data->fps_title.length() > 0) lv_label_set_text(label_fps_title, data->fps_title.c_str());

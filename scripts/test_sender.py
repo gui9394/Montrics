@@ -33,7 +33,9 @@ def get_config_payload():
         "ft_title": "Frametime",
         "temp_unit": "C",
         "mem_unit": "GB",
+        "freq_unit": "MHz",
         "bg_color": "#000000",
+
         
         # 1. Cores CPU
         "cpu_title_color":      "#FFFFFF", # Branco

@@ -24,7 +24,8 @@ void SerialComm_SendDeviceInfo() {
     cfg.add("cpu_title"); cfg.add("cpu_subtitle_1"); cfg.add("cpu_subtitle_2");
     cfg.add("gpu_title"); cfg.add("gpu_subtitle_1"); cfg.add("gpu_subtitle_2");
     cfg.add("fps_title"); cfg.add("ft_title");
-    cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("bg_color");
+    cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("freq_unit"); cfg.add("bg_color");
+
     cfg.add("cpu_title_color"); cfg.add("cpu_subtitle_1_color"); cfg.add("cpu_subtitle_2_color");
     cfg.add("cpu_vals_color"); cfg.add("cpu_units_color"); cfg.add("cpu_icon_color");
     cfg.add("gpu_title_color"); cfg.add("gpu_subtitle_1_color"); cfg.add("gpu_subtitle_2_color");
@@ -88,6 +89,8 @@ bool SerialComm_Update(HardwareData* data) {
 
                     if (doc.containsKey("temp_unit"))   data->temp_unit   = doc["temp_unit"].as<String>();
                     if (doc.containsKey("mem_unit"))    data->mem_unit    = doc["mem_unit"].as<String>();
+                    if (doc.containsKey("freq_unit"))   data->freq_unit   = doc["freq_unit"].as<String>();
+
                     
                     if (doc.containsKey("bg_color"))    data->bg_color    = doc["bg_color"].as<String>();
 

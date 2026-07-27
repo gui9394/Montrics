@@ -9,7 +9,7 @@ struct HardwareData {
     String cpu_subtitle_2 = "";
     int cpu_use = 0;
     int cpu_temp = 0;
-    int cpu_clock = 0;
+    float cpu_clock = 0.0f;
     float ram_use = 0.0f;
     
     String gpu_title = "GPU";
@@ -17,7 +17,7 @@ struct HardwareData {
     String gpu_subtitle_2 = "";
     int gpu_use = 0;
     int gpu_temp = 0;
-    int gpu_clock = 0;
+    float gpu_clock = 0.0f;
     float vram_use = 0.0f;
     
     String fps_title = "FPS";
@@ -25,6 +25,8 @@ struct HardwareData {
 
     String temp_unit = "C";
     String mem_unit = "GB";
+    String freq_unit = "MHz";
+
     
     // Cores Granulares Configuráveis
     String bg_color               = "#000000";
