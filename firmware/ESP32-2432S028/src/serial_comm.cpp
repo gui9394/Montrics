@@ -8,7 +8,7 @@ void SerialComm_Init(unsigned long baud_rate) {
     Serial.begin(baud_rate);
     // Timeout pequeno para não bloquear
     Serial.setTimeout(10);
-    inputBuffer.reserve(1024);
+    inputBuffer.reserve(3072); // Aumentado para 3 KB para suportar config JSON grande
 }
 
 void SerialComm_SendDeviceInfo() {
@@ -24,19 +24,19 @@ void SerialComm_SendDeviceInfo() {
     cfg.add("cpu_title"); cfg.add("cpu_subtitle_1"); cfg.add("cpu_subtitle_2");
     cfg.add("gpu_title"); cfg.add("gpu_subtitle_1"); cfg.add("gpu_subtitle_2");
     cfg.add("fps_title"); cfg.add("ft_title");
-    cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("freq_unit"); cfg.add("bg_color");
-
+    cfg.add("temp_unit"); cfg.add("mem_unit"); cfg.add("freq_unit"); cfg.add("fps_min_unit"); cfg.add("bg_color");
     cfg.add("cpu_title_color"); cfg.add("cpu_subtitle_1_color"); cfg.add("cpu_subtitle_2_color");
     cfg.add("cpu_vals_color"); cfg.add("cpu_units_color"); cfg.add("cpu_icon_color");
     cfg.add("gpu_title_color"); cfg.add("gpu_subtitle_1_color"); cfg.add("gpu_subtitle_2_color");
     cfg.add("gpu_vals_color"); cfg.add("gpu_units_color"); cfg.add("gpu_icon_color");
     cfg.add("fps_title_color"); cfg.add("fps_val_color"); cfg.add("fps_unit_color"); cfg.add("fps_chart_color"); cfg.add("fps_icon_color");
+    cfg.add("fps_min_val_color"); cfg.add("fps_min_unit_color");
     cfg.add("ft_title_color"); cfg.add("ft_val_color"); cfg.add("ft_unit_color"); cfg.add("ft_chart_color"); cfg.add("ft_icon_color");
 
     JsonArray dt = doc.createNestedArray("data_supported");
     dt.add("cpu_use"); dt.add("cpu_clock"); dt.add("cpu_temp"); dt.add("ram_use");
     dt.add("gpu_use"); dt.add("gpu_clock"); dt.add("gpu_temp"); dt.add("vram_use");
-    dt.add("fps"); dt.add("ft");
+    dt.add("fps"); dt.add("fps_min"); dt.add("ft");
 
     serializeJson(doc, Serial);
     Serial.println();
@@ -87,12 +87,12 @@ bool SerialComm_Update(HardwareData* data) {
                     if (doc.containsKey("ft_title"))              data->ft_title  = doc["ft_title"].as<String>();
                     else if (doc.containsKey("frametime_title"))  data->ft_title  = doc["frametime_title"].as<String>();
 
-                    if (doc.containsKey("temp_unit"))   data->temp_unit   = doc["temp_unit"].as<String>();
-                    if (doc.containsKey("mem_unit"))    data->mem_unit    = doc["mem_unit"].as<String>();
-                    if (doc.containsKey("freq_unit"))   data->freq_unit   = doc["freq_unit"].as<String>();
-
+                    if (doc.containsKey("temp_unit"))      data->temp_unit      = doc["temp_unit"].as<String>();
+                    if (doc.containsKey("mem_unit"))       data->mem_unit       = doc["mem_unit"].as<String>();
+                    if (doc.containsKey("freq_unit"))      data->freq_unit      = doc["freq_unit"].as<String>();
+                    if (doc.containsKey("fps_min_unit"))   data->fps_min_unit   = doc["fps_min_unit"].as<String>();
                     
-                    if (doc.containsKey("bg_color"))    data->bg_color    = doc["bg_color"].as<String>();
+                    if (doc.containsKey("bg_color"))       data->bg_color       = doc["bg_color"].as<String>();
 
                     // 1. CPU Colors
                     if (doc.containsKey("cpu_title_color"))      data->cpu_title_color      = doc["cpu_title_color"].as<String>();
@@ -121,11 +121,13 @@ bool SerialComm_Update(HardwareData* data) {
                     if (doc.containsKey("gpu_icon_color"))  data->gpu_icon_color  = doc["gpu_icon_color"].as<String>();
 
                     // 3. FPS Colors
-                    if (doc.containsKey("fps_title_color")) data->fps_title_color = doc["fps_title_color"].as<String>();
-                    if (doc.containsKey("fps_chart_color")) data->fps_chart_color = doc["fps_chart_color"].as<String>();
-                    if (doc.containsKey("fps_val_color"))   data->fps_val_color   = doc["fps_val_color"].as<String>();
-                    if (doc.containsKey("fps_unit_color"))  data->fps_unit_color  = doc["fps_unit_color"].as<String>();
-                    if (doc.containsKey("fps_icon_color"))  data->fps_icon_color  = doc["fps_icon_color"].as<String>();
+                    if (doc.containsKey("fps_title_color"))    data->fps_title_color    = doc["fps_title_color"].as<String>();
+                    if (doc.containsKey("fps_chart_color"))    data->fps_chart_color    = doc["fps_chart_color"].as<String>();
+                    if (doc.containsKey("fps_val_color"))      data->fps_val_color      = doc["fps_val_color"].as<String>();
+                    if (doc.containsKey("fps_unit_color"))     data->fps_unit_color     = doc["fps_unit_color"].as<String>();
+                    if (doc.containsKey("fps_icon_color"))     data->fps_icon_color     = doc["fps_icon_color"].as<String>();
+                    if (doc.containsKey("fps_min_val_color"))  data->fps_min_val_color  = doc["fps_min_val_color"].as<String>();
+                    if (doc.containsKey("fps_min_unit_color")) data->fps_min_unit_color = doc["fps_min_unit_color"].as<String>();
 
                     // 4. FT Colors
                     if (doc.containsKey("ft_title_color"))  data->ft_title_color  = doc["ft_title_color"].as<String>();
@@ -163,6 +165,9 @@ bool SerialComm_Update(HardwareData* data) {
                         data->fps_unit_color       = doc["label_color"].as<String>();
                         data->ft_unit_color        = doc["label_color"].as<String>();
                     }
+                    data->connected = true;
+                    lastUpdateMillis = millis();
+                    updated = true;
                 }
 
                 // 2. Processa Pacote de Dados de Telemetria (Mensagem "data" ou sem tipo estipulado)
@@ -180,6 +185,11 @@ bool SerialComm_Update(HardwareData* data) {
                     // Suporta "fps" (novo) e "framerate" (legado)
                     if (doc.containsKey("fps"))            data->fps = doc["fps"];
                     else if (doc.containsKey("framerate")) data->fps = doc["framerate"];
+
+                    // Suporta fps_min / fps_low
+                    if (doc.containsKey("fps_min"))            data->fps_min = doc["fps_min"];
+                    else if (doc.containsKey("fps_low"))       data->fps_min = doc["fps_low"];
+                    else if (doc.containsKey("fps_1percent_low")) data->fps_min = doc["fps_1percent_low"];
 
                     // Suporta "ft" (novo) e "frametime" (legado)
                     if (doc.containsKey("ft")) {
@@ -203,7 +213,7 @@ bool SerialComm_Update(HardwareData* data) {
             inputBuffer = "";
         } else if (inChar != '\r') {
             // Adiciona char ao buffer
-            if(inputBuffer.length() < 1000) {
+            if(inputBuffer.length() < 3000) {
                 inputBuffer += inChar;
             } else {
                 // Buffer overflow, descarta o que temos para evitar travar

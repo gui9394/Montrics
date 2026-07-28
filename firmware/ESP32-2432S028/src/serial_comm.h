@@ -4,7 +4,7 @@
 #include <Arduino.h>
 
 struct HardwareData {
-    String cpu_title = "CPU";
+    String cpu_title = "";
     String cpu_subtitle_1 = "";
     String cpu_subtitle_2 = "";
     int cpu_use = 0;
@@ -12,7 +12,7 @@ struct HardwareData {
     float cpu_clock = 0.0f;
     float ram_use = 0.0f;
     
-    String gpu_title = "GPU";
+    String gpu_title = "";
     String gpu_subtitle_1 = "";
     String gpu_subtitle_2 = "";
     int gpu_use = 0;
@@ -20,14 +20,14 @@ struct HardwareData {
     float gpu_clock = 0.0f;
     float vram_use = 0.0f;
     
-    String fps_title = "FPS";
-    String ft_title = "FT";
+    String fps_title = "";
+    String ft_title = "";
 
-    String temp_unit = "C";
-    String mem_unit = "GB";
-    String freq_unit = "MHz";
+    String temp_unit = "";
+    String mem_unit = "";
+    String freq_unit = "";
+    String fps_min_unit = "";
 
-    
     // Cores Granulares Configuráveis
     String bg_color               = "#000000";
 
@@ -53,6 +53,8 @@ struct HardwareData {
     String fps_unit_color         = "#888888";
     String fps_chart_color        = "#FFFFFF";
     String fps_icon_color         = "#00E676";
+    String fps_min_val_color      = "#FFFFFF";
+    String fps_min_unit_color     = "#888888";
 
     // 4. FT (ms)
     String ft_title_color         = "#FFFFFF";
@@ -62,6 +64,7 @@ struct HardwareData {
     String ft_icon_color          = "#FFD600";
     
     int fps = 0;
+    int fps_min = -1; 
     float ft = 0.0f;
     bool connected = false;
 };

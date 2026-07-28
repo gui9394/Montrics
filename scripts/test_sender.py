@@ -29,13 +29,13 @@ def get_config_payload():
         "gpu_title": "GPU",
         "gpu_subtitle_1": "AMD Radeon",
         "gpu_subtitle_2": "RX 6600XT",
-        "fps_title": "Framerate",
+        "fps_title": "App",
         "ft_title": "Frametime",
         "temp_unit": "C",
         "mem_unit": "GB",
         "freq_unit": "MHz",
+        "fps_min_unit": "1%",
         "bg_color": "#000000",
-
         
         # 1. Cores CPU
         "cpu_title_color":      "#FFFFFF", # Branco
@@ -54,11 +54,13 @@ def get_config_payload():
         "gpu_icon_color":       "#ED1C24", # Vermelho AMD (Ícone GPU)
         
         # 3. Cores FPS
-        "fps_title_color": "#FFFFFF", # Branco
-        "fps_val_color":   "#00E676", # Verde
-        "fps_unit_color":  "#B0BEC5", # Cinza claro
-        "fps_chart_color": "#00E676", # Verde
-        "fps_icon_color":  "#00E676", # Verde (Ícone FPS)
+        "fps_title_color":    "#FFFFFF", # Branco
+        "fps_val_color":      "#00E676", # Verde
+        "fps_unit_color":     "#B0BEC5", # Cinza claro
+        "fps_min_val_color":  "#FFFFFF", # Branco
+        "fps_min_unit_color": "#B0BEC5", # Cinza claro
+        "fps_chart_color":    "#00E676", # Verde
+        "fps_icon_color":     "#00E676", # Verde (Ícone FPS)
         
         # 4. Cores FT
         "ft_title_color":  "#FFFFFF", # Branco
@@ -69,7 +71,8 @@ def get_config_payload():
     }
 
 def generate_telemetry_data():
-    fps = random.randint(80, 144)
+    fps = random.randint(90, 140)
+    fps_min = random.randint(45, 65)
     frametime = round(1000.0 / fps, 1)
     return {
         "type": "data",
@@ -84,6 +87,7 @@ def generate_telemetry_data():
         "vram_use": round(random.uniform(4.5, 7.8), 1),
         
         "fps": fps,
+        "fps_min": fps_min,
         "ft": frametime
     }
 

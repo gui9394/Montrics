@@ -1,6 +1,6 @@
 # PcMon - Monitor de Hardware
 
-PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
+PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS, FPS Mínimo e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
 
 ---
 
@@ -15,12 +15,18 @@ O projeto é dividido em duas partes principais:
 
 ## Design e Alinhamento da Interface (UI)
 
-- **Orientação:** Portrait / Retrato (240x320 pixels).
+- **Orientação:** Exclusivamente Vertical / Portrait (240x320 pixels).
 - **Margem Externa:** Simétrica de **12px** nos 4 lados (Esquerda X=12, Direita X=228, Topo Y=12, Fundo Y=308).
-- **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **20x20px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) posicionados à esquerda dos títulos.
-- **Coluna das Unidades:** Alinhada à ESQUERDA em **`X = 196px`** (Montserrat 12 Cinza). O texto mais longo `MHz` termina exatamente em `X = 224px` (4px dentro da borda limite de 228px).
-- **Coluna dos Valores:** Alinhada à DIREITA terminando em **`X = 192px`** (`X = -48px`, Montserrat 12 Branco), garantindo 4px de gap para as unidades.
-- **Gráficos em Tempo Real:** Linhas dinâmicas de histórico com auto-scaling automático no eixo Y para FPS e FT (ms).
+- **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **20x20px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) escalados via software para **22x22px** (Zoom = 282) posicionados à esquerda dos títulos.
+- **Títulos das Seções:** Utilizam a fonte **Montserrat 18** (X = 38px para alinhar após os novos ícones de 22px).
+- **Subtítulos, Unidades e Valores:** Utilizam a fonte **Montserrat 14** (anteriormente Montserrat 12).
+- **Coluna das Unidades:** Alinhada à ESQUERDA em **`X = 202px`** (Montserrat 14 Cinza).
+- **Coluna dos Valores:** Alinhada à DIREITA terminando em **`X = 196px`** (`X = -44px`, Montserrat 14 Branco).
+- **Seção de Performance Unificada (FPS, Mínimo e FT):**
+  - **FPS Atual:** Valor (ex: `114`) com unidade `fps`.
+  - **FPS Mínimo:** Valor abaixo do FPS Atual (ex: `44`) com unidade `↓fps`.
+  - **FT (Frametime):** Valor (ex: `9`) com unidade `ms`.
+  - **Gráfico Unificado Dual-Axis:** Posicionado abaixo das 3 métricas (`Y = 227px .. 308px`, altura 81px) plotando em tempo real a linha de **FPS (Verde)** e a linha de **FT (Amarelo)**.
 
 ---
 
@@ -58,18 +64,19 @@ Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
     "cpu_title", "cpu_subtitle_1", "cpu_subtitle_2",
     "gpu_title", "gpu_subtitle_1", "gpu_subtitle_2",
     "fps_title", "ft_title",
-    "temp_unit", "mem_unit", "bg_color",
+    "temp_unit", "mem_unit", "freq_unit", "fps_min_unit", "bg_color",
     "cpu_title_color", "cpu_subtitle_1_color", "cpu_subtitle_2_color",
     "cpu_vals_color", "cpu_units_color", "cpu_icon_color",
     "gpu_title_color", "gpu_subtitle_1_color", "gpu_subtitle_2_color",
     "gpu_vals_color", "gpu_units_color", "gpu_icon_color",
     "fps_title_color", "fps_val_color", "fps_unit_color", "fps_chart_color", "fps_icon_color",
+    "fps_min_val_color", "fps_min_unit_color",
     "ft_title_color", "ft_val_color", "ft_unit_color", "ft_chart_color", "ft_icon_color"
   ],
   "data_supported": [
     "cpu_use", "cpu_clock", "cpu_temp", "ram_use",
     "gpu_use", "gpu_clock", "gpu_temp", "vram_use",
-    "fps", "ft"
+    "fps", "fps_min", "ft"
   ]
 }
 ```
@@ -92,6 +99,8 @@ Enviado no início da conexão (ou quando as configurações de hardware mudarem
   "ft_title": "Frametime",
   "temp_unit": "C",
   "mem_unit": "GB",
+  "freq_unit": "MHz",
+  "fps_min_unit": "↓fps",
   "bg_color": "#000000",
   "cpu_title_color": "#FFFFFF",
   "cpu_subtitle_1_color": "#757575",
@@ -118,42 +127,6 @@ Enviado no início da conexão (ou quando as configurações de hardware mudarem
 }
 ```
 
-| Chave | Descrição | Tipo | Padrão |
-| :--- | :--- | :--- | :--- |
-| `cpu_title` | Título da Seção CPU | String | `"CPU"` |
-| `cpu_subtitle_1` | Subtítulo 1 da CPU | String | `""` |
-| `cpu_subtitle_2` | Subtítulo 2 da CPU | String | `""` |
-| `gpu_title` | Título da Seção GPU | String | `"GPU"` |
-| `gpu_subtitle_1` | Subtítulo 1 da GPU | String | `""` |
-| `gpu_subtitle_2` | Subtítulo 2 da GPU | String | `""` |
-| `fps_title` | Título do FPS | String | `"FPS"` |
-| `ft_title` | Título do FT | String | `"FT"` |
-| `temp_unit` | Unidade de Temperatura | String | `"C"` |
-| `mem_unit` | Unidade de Memória | String | `"GB"` |
-| `bg_color` | Cor do Fundo da Tela | Hex | `"#000000"` |
-| `cpu_title_color` | Cor do Título da CPU | Hex | `"#FFFFFF"` |
-| `cpu_subtitle_1_color` | Cor do Subtítulo 1 da CPU | Hex | `"#888888"` |
-| `cpu_subtitle_2_color` | Cor do Subtítulo 2 da CPU | Hex | `"#888888"` |
-| `cpu_vals_color`  | Cor dos Números da CPU | Hex | `"#FFFFFF"` |
-| `cpu_units_color` | Cor das Unidades da CPU | Hex | `"#888888"` |
-| `cpu_icon_color`  | Cor do Ícone da CPU | Hex | `"#00E5FF"` |
-| `gpu_title_color` | Cor do Título da GPU | Hex | `"#FFFFFF"` |
-| `gpu_subtitle_1_color` | Cor do Subtítulo 1 da GPU | Hex | `"#888888"` |
-| `gpu_subtitle_2_color` | Cor do Subtítulo 2 da GPU | Hex | `"#888888"` |
-| `gpu_vals_color`  | Cor dos Números da GPU | Hex | `"#FFFFFF"` |
-| `gpu_units_color` | Cor das Unidades da GPU | Hex | `"#888888"` |
-| `gpu_icon_color`  | Cor do Ícone da GPU | Hex | `"#FF5252"` |
-| `fps_title_color` | Cor do Título FPS | Hex | `"#FFFFFF"` |
-| `fps_val_color`   | Cor do Valor do FPS | Hex | `"#FFFFFF"` |
-| `fps_unit_color`  | Cor da Unidade ("fps") | Hex | `"#888888"` |
-| `fps_chart_color` | Cor da Linha/Área do Gráfico FPS | Hex | `"#FFFFFF"` |
-| `fps_icon_color`  | Cor do Ícone do FPS | Hex | `"#00E676"` |
-| `ft_title_color`  | Cor do Título FT | Hex | `"#FFFFFF"` |
-| `ft_val_color`    | Cor do Valor do FT | Hex | `"#FFFFFF"` |
-| `ft_unit_color`   | Cor da Unidade ("ms") | Hex | `"#888888"` |
-| `ft_chart_color`  | Cor da Linha/Área do Gráfico FT | Hex | `"#FFFFFF"` |
-| `ft_icon_color`   | Cor do Ícone do FT | Hex | `"#FFD600"` |
-
 ---
 
 ### 3. Payload de Telemetria (`"type": "data"`)
@@ -163,14 +136,15 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
 {
   "type": "data",
   "cpu_use": 80,
-  "cpu_clock": 4124,
+  "cpu_clock": 4.12,
   "cpu_temp": 60,
   "ram_use": 7.4,
   "gpu_use": 80,
-  "gpu_clock": 2324,
+  "gpu_clock": 2.32,
   "gpu_temp": 45,
   "vram_use": 7.4,
   "fps": 112,
+  "fps_min": 44,
   "ft": 11
 }
 ```
@@ -178,15 +152,8 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
 | Chave | Descrição | Tipo | Exemplo |
 | :--- | :--- | :--- | :--- |
 | `type` | Tipo de mensagem | String | `"data"` |
-| `cpu_use` | Uso da CPU (%) | Inteiro | `80` |
-| `cpu_clock`| Clock da CPU (MHz)| Inteiro | `4124` |
-| `cpu_temp` | Temperatura CPU (°C) | Inteiro | `60` |
-| `ram_use` | Uso de RAM (GB) | Float | `7.4` |
-| `gpu_use` | Uso da GPU (%) | Inteiro | `80` |
-| `gpu_clock`| Clock da GPU (MHz)| Inteiro | `2324` |
-| `gpu_temp` | Temperatura GPU (°C) | Inteiro | `45` |
-| `vram_use` | Uso de VRAM (GB) | Float | `7.4` |
-| `fps` | Framerate atual (FPS) | Inteiro | `112` |
+| `fps` | Framerate atual | Inteiro | `112` |
+| `fps_min` | FPS Mínimo (1% Low) | Inteiro | `44` |
 | `ft` | Tempo de quadro (ms) | Float/Int | `11` |
 
 ---
