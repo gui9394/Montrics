@@ -23,7 +23,7 @@ void my_disp_flush(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *c
 void DisplayHAL_Init()
 {
     tft.begin();
-    tft.setRotation(0); // Retrato (Portrait 240x320)
+    tft.setRotation(1); // Paisagem (Landscape 320x240)
     tft.fillScreen(TFT_BLACK);
 
     // O tft.begin() liga o backlight por padrão. Forçamos para ficar DESLIGADO no boot.
@@ -33,8 +33,8 @@ void DisplayHAL_Init()
     lv_init();
 
     // Buffer para o LVGL (1/10 da tela)
-    static const uint32_t screenWidth  = 240;
-    static const uint32_t screenHeight = 320;
+    static const uint32_t screenWidth  = 320;
+    static const uint32_t screenHeight = 240;
     static const uint32_t bufSize = screenWidth * 10; 
     
     static lv_color_t buf[bufSize];

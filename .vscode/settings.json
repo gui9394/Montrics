@@ -1,0 +1,7 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/service/.venv/bin/python",
+  "python.testing.pytestArgs": [
+    "service/tests"
+  ],
+  "python.testing.pytestEnabled": true
+}

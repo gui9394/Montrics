@@ -10,6 +10,7 @@ TOOLBOX_CONTAINER="${TOOLBOX_CONTAINER:-tbx-antigravity}"
 
 echo "==> Compilando a Vulkan Layer no container Toolbox ($TOOLBOX_CONTAINER)..."
 if command -v toolbox &> /dev/null; then
+    toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR" clean
     toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR"
 else
     echo "Erro: comando 'toolbox' não encontrado no sistema."
@@ -19,13 +20,13 @@ fi
 echo "==> Instalando em $INSTALL_DIR (Jogos Nativos)..."
 mkdir -p "$INSTALL_DIR"
 cp "$SCRIPT_DIR/pcmon_telemetry.so" "$SCRIPT_DIR/pcmon_telemetry.json" "$INSTALL_DIR/"
-cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$INSTALL_DIR/"
+cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$INSTALL_DIR/" 2>/dev/null || true
 
 if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
     echo "==> Instalando em $STEAM_FLATPAK_DIR (Steam Flatpak)..."
     mkdir -p "$STEAM_FLATPAK_DIR"
     cp "$SCRIPT_DIR/pcmon_telemetry.so" "$SCRIPT_DIR/pcmon_telemetry.json" "$STEAM_FLATPAK_DIR/"
-    cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$STEAM_FLATPAK_DIR/"
+    cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$STEAM_FLATPAK_DIR/" 2>/dev/null || true
 fi
 
 echo "==> Instalação concluída com sucesso!"

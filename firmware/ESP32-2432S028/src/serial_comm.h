@@ -47,27 +47,35 @@ struct HardwareData {
     String gpu_units_color        = "#888888";
     String gpu_icon_color         = "#FF5252";
 
-    // 3. FPS
-    String fps_title_color        = "#FFFFFF";
-    String fps_val_color          = "#FFFFFF";
-    String fps_unit_color         = "#888888";
-    String fps_chart_color        = "#FFFFFF";
-    String fps_icon_color         = "#00E676";
-    String fps_min_val_color      = "#FFFFFF";
-    String fps_min_unit_color     = "#888888";
+    // 3. FPS / Frame Colors
+    String frame_val_color        = "#FFFFFF";
+    String frame_unit_color       = "#888888";
 
-    // 4. FT (ms)
+    String fps_title_color        = "#FFFFFF";
+    String fps_icon_color         = "#00E676";
+
+    String fps_app_chart_color    = "#00E676";
+    String fps_app_min_chart_color= "#00A354";
+    String fps_out_chart_color    = "#00B0FF";
+    String fps_out_min_chart_color= "#0277BD";
+
+    // 4. FT Title
     String ft_title_color         = "#FFFFFF";
-    String ft_val_color           = "#FFFFFF";
-    String ft_unit_color          = "#888888";
-    String ft_chart_color         = "#FFFFFF";
-    String ft_icon_color          = "#FFD600";
-    
-    int fps = 0;
-    int fps_min = -1; 
-    float ft = 0.0f;
+
+    int fps_app = 0;
+    int fps_app_min = -1;
+    float ft_app = 0.0f;
+
+    int fps_out = 0;
+    int fps_out_min = -1;
+    float ft_out = 0.0f;
+
+    bool fg_active = false;
     bool connected = false;
 };
+
+
+
 
 // Inicializa a comunicação serial
 void SerialComm_Init(unsigned long baud_rate = 115200);

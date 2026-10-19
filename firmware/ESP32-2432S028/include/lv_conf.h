@@ -15,6 +15,7 @@
 #define LV_TICK_CUSTOM_SYS_TIME_EXPR (millis())
 
 /* Fonts */
+#define LV_FONT_MONTSERRAT_10 1
 #define LV_FONT_MONTSERRAT_12 1
 #define LV_FONT_MONTSERRAT_14 1
 #define LV_FONT_MONTSERRAT_16 1

@@ -7,10 +7,10 @@ SYSTEM_INSTALL_DIR=/etc/vulkan/implicit_layer.d
 all: pcmon_telemetry.so pcmon_telemetry_32.so
 
 pcmon_telemetry.so: vk_pcmon_layer.c
-	$(CC) $(CFLAGS) $(INCLUDES) $< -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) $< -o $@ -lpthread -lm
 
 pcmon_telemetry_32.so: vk_pcmon_layer.c
-	$(CC) -m32 $(CFLAGS) $(INCLUDES) $< -o $@
+	$(CC) -m32 $(CFLAGS) -nostartfiles -L/usr/lib/i386-linux-gnu $(INCLUDES) $< -o $@ -lc -lpthread -lm
 
 install: all
 	mkdir -p $(USER_INSTALL_DIR)

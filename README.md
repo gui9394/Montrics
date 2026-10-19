@@ -15,18 +15,20 @@ O projeto é dividido em duas partes principais:
 
 ## Design e Alinhamento da Interface (UI)
 
-- **Orientação:** Exclusivamente Vertical / Portrait (240x320 pixels).
-- **Margem Externa:** Simétrica de **12px** nos 4 lados (Esquerda X=12, Direita X=228, Topo Y=12, Fundo Y=308).
-- **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **20x20px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) escalados via software para **22x22px** (Zoom = 282) posicionados à esquerda dos títulos.
-- **Títulos das Seções:** Utilizam a fonte **Montserrat 18** (X = 38px para alinhar após os novos ícones de 22px).
-- **Subtítulos, Unidades e Valores:** Utilizam a fonte **Montserrat 14** (anteriormente Montserrat 12).
-- **Coluna das Unidades:** Alinhada à ESQUERDA em **`X = 202px`** (Montserrat 14 Cinza).
-- **Coluna dos Valores:** Alinhada à DIREITA terminando em **`X = 196px`** (`X = -44px`, Montserrat 14 Branco).
-- **Seção de Performance Unificada (FPS, Mínimo e FT):**
-  - **FPS Atual:** Valor (ex: `114`) com unidade `fps`.
-  - **FPS Mínimo:** Valor abaixo do FPS Atual (ex: `44`) com unidade `↓fps`.
-  - **FT (Frametime):** Valor (ex: `9`) com unidade `ms`.
-  - **Gráfico Unificado Dual-Axis:** Posicionado abaixo das 3 métricas (`Y = 227px .. 308px`, altura 81px) plotando em tempo real a linha de **FPS (Verde)** e a linha de **FT (Amarelo)**.
+- **Orientação:** Exclusivamente Horizontal / Landscape (320x240 pixels).
+- **Margem Externa:** Simétrica de **12px** nas bordas (Esquerda X=12, Direita X=308, Topo Y=12, Fundo Y=228).
+- **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **22x22px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) posicionados à esquerda dos títulos.
+- **Estrutura de Linhas:**
+  - **Linha 1 (CPU & GPU lado a lado):**
+    - **CPU (Lado Esquerdo, X=12px .. 154px):** Subtítulos alinhados abaixo do ícone da CPU em `X=12px`. Unidades em `X=123px`. Valores alinhados à direita terminando em `X=120px` (espaço de 3px).
+    - **GPU (Lado Direito, X=166px .. 308px):** Subtítulos alinhados abaixo do ícone da GPU em `X=166px`. Unidades em `X=277px`. Valores alinhados à direita terminando em `X=274px` (espaço de 3px).
+  - **Linha 2 (Performance & Gráfico):**
+    - **Título FPS e Ícone:** Posicionados acima do gráfico no lado esquerdo (`X=12px`, `Y=104px`).
+    - **Gráfico Unificado (Lado Esquerdo, X=12px, Y=132px):** Ocupa 216px de largura e 96px de altura, respeitando a margem externa de 12px à esquerda e deixando exatamente 12px de espaço antes da coluna de bolinhas.
+    - **Métricas de Performance (Lado Direito, X=240px .. 308px):**
+      - Valores (FPS Atual, FPS Mínimo e FT) alinhados à direita terminando em `X=274px` (offset `-46px`), com o primeiro valor alinhado perfeitamente ao topo do gráfico (`Y=132px`).
+      - Bolinhas indicadoras (legenda do gráfico) alinhadas na coluna fixa em `X=240px` (na frente/esquerda dos valores).
+      - Unidades de medida (`fps`, `↓fps`, `ms`) alinhadas à esquerda em `X=277px` (espaço de 3px).
 
 ---
 
@@ -58,7 +60,7 @@ Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
   "device": "PcMon",
   "version": "1.0.0",
   "firmware": "ESP32-2432S028",
-  "display": "240x320",
+  "display": "320x240",
   "protocol_version": 1,
   "device_config_supported": [
     "cpu_title", "cpu_subtitle_1", "cpu_subtitle_2",
@@ -162,6 +164,10 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
 
 - `/firmware/`: Código-fonte dos displays embarcados.
   - `/ESP32-2432S028/`: Firmware para o ESP32-2432S028 (CYD) usando PlatformIO e LVGL 8.
+- `/service/`: Serviço daemon em Python para coleta de telemetria do PC Host.
+  - Gerenciado via **Poetry** (`pyproject.toml`).
+  - Instalação das dependências: `cd service && poetry install`
+  - Execução do daemon: `poetry run pcmon-daemon` (ou `poetry run python daemon.py`)
 - `/scripts/`:
   - `test_sender.py`: Script de teste em Python para enviar payloads JSON pela porta Serial.
   - `resize_icons.py`: Script de conversão para redimensionar ícones C em canvas 20x20px quadrados.
