@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-import time
+import argparse
 import json
+import os
 import random
 import sys
+import time
 
 try:
     import serial
@@ -11,8 +13,13 @@ except ImportError:
     print("Instale executando: pip install pyserial")
     sys.exit(1)
 
-PORT = '/dev/ttyUSB0'
-BAUD_RATE = 115200
+DEFAULT_PORT = '/dev/ttyUSB0'
+DEFAULT_BAUD = 115200
+DEFAULT_LAYOUT_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    'layouts',
+    'default_320x240.json'
+)
 
 def get_device_search_payload():
     return {
@@ -20,65 +27,19 @@ def get_device_search_payload():
         "device": "PcMon"
     }
 
-def get_config_payload():
-    return {
-        "type": "device_config",
-        "cpu_title": "CPU",
-        "cpu_subtitle_1": "Intel i5 11600K",
-        # "cpu_subtitle_2": "i5 11600K",
-        # "cpu_subtitle_1": "",
-        "cpu_subtitle_2": "",
-        "gpu_title": "GPU",
-        "gpu_subtitle_1": "AMD RX 6600XT",
-        # "gpu_subtitle_2": "RX 6600XT",
-        # "gpu_subtitle_1": "",
-        "gpu_subtitle_2": "",
-        "fps_title": "Framerate",
-        "ft_title": "Frametime",
-        "temp_unit": "C",
-        "mem_unit": "GB",
-        "freq_unit": "MHz",
-        "fps_min_unit": "min",
-        "layout": "horizontal",
-        "bg_color": "#000000",
-        
-        # 1. Cores CPU
-        "cpu_title_color":      "#FFFFFF", # Branco
-        "cpu_subtitle_1_color": "#757575", # Cinza
-        "cpu_subtitle_2_color": "#ED1C24", # Azul Intel
-        "cpu_vals_color":       "#FFFFFF", # Branco
-        "cpu_units_color":      "#B0BEC5", # Cinza claro
-        "cpu_icon_color":       "#ED1C24", # Azul Intel (Ícone CPU)
-        
-        # 2. Cores GPU
-        "gpu_title_color":      "#FFFFFF", # Branco
-        "gpu_subtitle_1_color": "#757575", # Cinza
-        "gpu_subtitle_2_color": "#ED1C24", # Vermelho AMD
-        "gpu_vals_color":       "#FFFFFF", # Branco
-        "gpu_units_color":      "#B0BEC5", # Cinza claro
-        "gpu_icon_color":       "#ED1C24", # Vermelho AMD (Ícone GPU)
-        
-        # 3. Cores de Quadros / FPS
-        "frame_val_color":        "#FFFFFF", # Branco
-        "frame_unit_color":       "#B0BEC5", # Cinza claro
-        "fps_title_color":        "#FFFFFF", # Branco
-        "fps_icon_color":         "#ED1C24", # Verde (Ícone FPS)
-        
-        "fps_app_chart_color":    "#FFFFFF", # Verde (FPS Nativo)
-        "fps_app_min_chart_color":"#969797", # Verde Escuro (1% Low Nativo)
-        "fps_out_chart_color":    "#ED1C24", # Ciano (FPS Saída / FG)
-        "fps_out_min_chart_color":"#FF868A"  # Ciano Escuro (1% Low Saída / FG)
-    }
+def load_layout_payload(layout_file: str):
+    if not os.path.exists(layout_file):
+        raise FileNotFoundError(f"Arquivo de layout não encontrado: {layout_file}")
+    with open(layout_file, 'r', encoding='utf-8') as f:
+        return json.load(f)
 
-
-ft_samples_window = []
 data_counter = 0
 
 def generate_telemetry_data():
     global data_counter
     data_counter += 1
     
-    # Alterna a cada 20 envios (10 segundos a 500ms por ciclo)
+    # Alterna geração de quadros a cada 20 envios (10 segundos a 500ms por ciclo)
     fg_active = (data_counter // 20) % 2 == 0
 
     fps_app = random.randint(55, 75)
@@ -86,11 +47,11 @@ def generate_telemetry_data():
     fps_app_min = max(30, fps_app - random.randint(10, 20))
 
     if fg_active:
-        fps_out = fps_app * 2  # Simula 2x Frame Generation
+        fps_out = fps_app * 2
         fps_out_min = fps_app_min * 2
         ft_out = round(1000.0 / fps_out, 2)
     else:
-        fps_out = fps_app      # Sem Frame Gen, taxas iguais
+        fps_out = fps_app
         fps_out_min = fps_app_min
         ft_out = ft_app
 
@@ -116,18 +77,18 @@ def generate_telemetry_data():
         "fg_active": fg_active
     }
 
-
-
-
-
-
 def main():
-    port = sys.argv[1] if len(sys.argv) > 1 else PORT
-    print(f"Tentando conectar na porta {port} a {BAUD_RATE} bps...")
+    parser = argparse.ArgumentParser(description="PcMon Dynamic Layout & Telemetry Sender Test")
+    parser.add_argument("--port", "-p", default=DEFAULT_PORT, help="Porta serial (padrão: /dev/ttyUSB0)")
+    parser.add_argument("--baud", "-b", type=int, default=DEFAULT_BAUD, help="Baud rate (padrão: 115200)")
+    parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout JSON")
+    args = parser.parse_args()
+
+    print(f"Tentando conectar na porta {args.port} a {args.baud} bps...")
     
     try:
-        ser = serial.Serial(port, BAUD_RATE, timeout=2)
-        time.sleep(2)
+        ser = serial.Serial(args.port, args.baud, timeout=2)
+        time.sleep(2)  # Aguarda estabilização do ESP32 após conexão DTR
         
         # 1. Envia Pacote de Busca de Dispositivo (device_search)
         search_data = get_device_search_payload()
@@ -140,20 +101,25 @@ def main():
         if response_line:
             print(f"[DEVICE_INFO Recebido]: {response_line}")
         else:
-            print("[AVISO]: Nenhuma resposta recebida para o search (dispositivo em modo escuta passiva ou inicializando).")
+            print("[AVISO]: Nenhuma resposta recebida para o search (dispositivo em modo escuta passiva).")
 
         time.sleep(0.5)
 
-        # 3. Envia Pacote de Configuração Inicial (device_config)
-        config_data = get_config_payload()
-        config_payload = json.dumps(config_data) + "\n"
-        ser.write(config_payload.encode('utf-8'))
-        print(f"[DEVICE_CONFIG Enviado]: {config_payload.strip()}")
+        # 3. Envia Pacote de Layout Dinâmico (layout_config)
+        layout_data = load_layout_payload(args.layout)
+        layout_payload = json.dumps(layout_data) + "\n"
+        ser.write(layout_payload.encode('utf-8'))
+        print(f"[LAYOUT_CONFIG Enviado]: {len(layout_data.get('widgets', []))} widgets configurados.")
+
+        # 4. Aguarda confirmação layout_ack do firmware
+        ack_line = ser.readline().decode('utf-8', errors='ignore').strip()
+        if ack_line:
+            print(f"[LAYOUT_ACK Recebido]: {ack_line}")
         time.sleep(0.5)
 
         print("\nEnviando telemetria 'data' a cada 500ms... (Ctrl+C para parar)\n")
         
-        # 4. Loop de telemetria leve
+        # 5. Loop contínuo de telemetria desacoplada
         while True:
             data = generate_telemetry_data()
             payload = json.dumps(data) + "\n"

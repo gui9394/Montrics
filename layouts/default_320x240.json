@@ -1,0 +1,393 @@
+{
+  "type": "layout_config",
+  "screen": {
+    "width": 320,
+    "height": 240,
+    "bg_color": "#000000"
+  },
+  "widgets": [
+    {
+      "id": "cpu_icon",
+      "type": "icon",
+      "src": "cpu",
+      "x": 12,
+      "y": 11,
+      "color": "#ED1C24"
+    },
+    {
+      "id": "cpu_title",
+      "type": "label",
+      "text": "CPU",
+      "font": "montserrat_18",
+      "color": "#FFFFFF",
+      "x": 38,
+      "y": 12
+    },
+    {
+      "id": "cpu_subtitle_1",
+      "type": "label",
+      "text": "Intel i5 11600K",
+      "font": "montserrat_14",
+      "color": "#757575",
+      "x": 12,
+      "y": 36
+    },
+    {
+      "id": "cpu_use_val",
+      "type": "label",
+      "bind": "cpu_use",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -116,
+      "y": 12
+    },
+    {
+      "id": "cpu_use_unit",
+      "type": "label",
+      "text": "%",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 208,
+      "y": 15
+    },
+    {
+      "id": "cpu_temp_val",
+      "type": "label",
+      "bind": "cpu_temp",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 12
+    },
+    {
+      "id": "cpu_temp_unit",
+      "type": "label",
+      "text": "°C",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 15
+    },
+    {
+      "id": "cpu_clock_val",
+      "type": "label",
+      "bind": "cpu_clock",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -116,
+      "y": 34
+    },
+    {
+      "id": "cpu_clock_unit",
+      "type": "label",
+      "text": "MHz",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 208,
+      "y": 37
+    },
+    {
+      "id": "ram_use_val",
+      "type": "label",
+      "bind": "ram_use",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 34
+    },
+    {
+      "id": "ram_use_unit",
+      "type": "label",
+      "text": "GB",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 37
+    },
+
+    {
+      "id": "gpu_icon",
+      "type": "icon",
+      "src": "gpu",
+      "x": 12,
+      "y": 61,
+      "color": "#ED1C24"
+    },
+    {
+      "id": "gpu_title",
+      "type": "label",
+      "text": "GPU",
+      "font": "montserrat_18",
+      "color": "#FFFFFF",
+      "x": 38,
+      "y": 62
+    },
+    {
+      "id": "gpu_subtitle_1",
+      "type": "label",
+      "text": "AMD RX 6600XT",
+      "font": "montserrat_14",
+      "color": "#757575",
+      "x": 12,
+      "y": 86
+    },
+    {
+      "id": "gpu_use_val",
+      "type": "label",
+      "bind": "gpu_use",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -116,
+      "y": 62
+    },
+    {
+      "id": "gpu_use_unit",
+      "type": "label",
+      "text": "%",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 208,
+      "y": 65
+    },
+    {
+      "id": "gpu_temp_val",
+      "type": "label",
+      "bind": "gpu_temp",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 62
+    },
+    {
+      "id": "gpu_temp_unit",
+      "type": "label",
+      "text": "°C",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 65
+    },
+    {
+      "id": "gpu_clock_val",
+      "type": "label",
+      "bind": "gpu_clock",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -116,
+      "y": 84
+    },
+    {
+      "id": "gpu_clock_unit",
+      "type": "label",
+      "text": "MHz",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 208,
+      "y": 87
+    },
+    {
+      "id": "vram_use_val",
+      "type": "label",
+      "bind": "vram_use",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 84
+    },
+    {
+      "id": "vram_use_unit",
+      "type": "label",
+      "text": "GB",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 87
+    },
+
+    {
+      "id": "fps_icon",
+      "type": "icon",
+      "src": "framerate",
+      "x": 12,
+      "y": 111,
+      "color": "#ED1C24"
+    },
+    {
+      "id": "fps_title",
+      "type": "label",
+      "text": "Framerate",
+      "font": "montserrat_18",
+      "color": "#FFFFFF",
+      "x": 38,
+      "y": 112
+    },
+    {
+      "id": "fps_chart",
+      "type": "chart",
+      "x": 12,
+      "y": 134,
+      "w": 212,
+      "h": 94,
+      "points": 30,
+      "auto_scale": true,
+      "series": [
+        { "bind": "fps_out", "color": "#ED1C24" },
+        { "bind": "fps_out_min", "color": "#FF868A" },
+        { "bind": "fps_app", "color": "#FFFFFF" },
+        { "bind": "fps_app_min", "color": "#969797" }
+      ]
+    },
+
+    {
+      "id": "dot_fps_out",
+      "type": "dot",
+      "x": 236,
+      "y": 139,
+      "w": 6,
+      "h": 6,
+      "radius": "circle",
+      "color": "#ED1C24"
+    },
+    {
+      "id": "val_fps_out",
+      "type": "label",
+      "bind": "fps_out",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 134
+    },
+    {
+      "id": "unit_fps_out",
+      "type": "label",
+      "text": "FPS",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 137
+    },
+
+    {
+      "id": "dot_fps_out_min",
+      "type": "dot",
+      "x": 236,
+      "y": 161,
+      "w": 6,
+      "h": 6,
+      "radius": "circle",
+      "color": "#FF868A"
+    },
+    {
+      "id": "val_fps_out_min",
+      "type": "label",
+      "bind": "fps_out_min",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 156
+    },
+    {
+      "id": "unit_fps_out_min",
+      "type": "label",
+      "text": "min",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 159
+    },
+
+    {
+      "id": "dot_fps_app",
+      "type": "dot",
+      "x": 236,
+      "y": 183,
+      "w": 6,
+      "h": 6,
+      "radius": "circle",
+      "color": "#FFFFFF"
+    },
+    {
+      "id": "val_fps_app",
+      "type": "label",
+      "bind": "fps_app",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 178
+    },
+    {
+      "id": "unit_fps_app",
+      "type": "label",
+      "text": "FG",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 181
+    },
+
+    {
+      "id": "dot_fps_app_min",
+      "type": "dot",
+      "x": 236,
+      "y": 205,
+      "w": 6,
+      "h": 6,
+      "radius": "circle",
+      "color": "#969797"
+    },
+    {
+      "id": "val_fps_app_min",
+      "type": "label",
+      "bind": "fps_app_min",
+      "font": "montserrat_16",
+      "color": "#FFFFFF",
+      "align": "top_right",
+      "text_align": "right",
+      "x": -42,
+      "y": 200
+    },
+    {
+      "id": "unit_fps_app_min",
+      "type": "label",
+      "text": "min",
+      "font": "montserrat_12",
+      "color": "#B0BEC5",
+      "align": "top_left",
+      "x": 282,
+      "y": 203
+    }
+  ]
+}

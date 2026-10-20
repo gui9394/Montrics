@@ -1,9 +1,16 @@
 #ifndef UI_H
 #define UI_H
 
-#include "serial_comm.h"
+#include <ArduinoJson.h>
+#include <lvgl.h>
 
 void UI_Init();
-void UI_Update(const HardwareData* data);
+bool UI_LoadLayout(const JsonDocument& doc);
+void UI_UpdateData(const JsonDocument& doc);
+void UI_SetConnected(bool connected);
+bool UI_HasLayout();
+
+// Auxiliares de consulta pública caso necessário
+const lv_font_t* UI_GetFontByName(const char* font_name);
 
 #endif // UI_H

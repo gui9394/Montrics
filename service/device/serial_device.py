@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import serial
 import threading
 import time
@@ -22,7 +23,25 @@ class SerialDevice:
         self.lock = threading.Lock()
         self.thread: Optional[threading.Thread] = None
 
-    def get_device_config_payload(self) -> Dict[str, Any]:
+    def get_layout_payload(self) -> Dict[str, Any]:
+        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240.json")
+        candidates = [
+            layout_path,
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), layout_path),
+            os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), layout_path),
+        ]
+        for p in candidates:
+            if os.path.isfile(p):
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        data["type"] = "layout_config"
+                        logger.info("Loaded dynamic layout from %s with %d widgets", p, len(data.get("widgets", [])))
+                        return data
+                except Exception:
+                    logger.error("Failed to parse layout file %s", p, exc_info=True)
+
+        logger.warning("No layout file found at candidates %s, falling back to basic config", candidates)
         payload = self.config.to_dict()
         payload["type"] = "device_config"
         return payload
@@ -124,19 +143,29 @@ class SerialDevice:
             if not self.serial_port or not self.serial_port.is_open:
                 connected = self._connect_to_device()
                 if connected:
-                    with self.lock:
-                        payload = json.dumps(self.get_device_config_payload()) + "\n"
-
                     try:
-                        self.serial_port.write(payload.encode("utf-8"))
-                        logger.info(
-                            "Sent initial configuration to device on %s",
-                            self.serial_port.port,
-                        )
-                        time.sleep(0.5)
+                        # 1. Handshake / Busca de Dispositivo
+                        search_payload = json.dumps({"type": "device_search", "device": "PcMon"}) + "\n"
+                        self.serial_port.write(search_payload.encode("utf-8"))
+                        time.sleep(0.3)
+                        dev_info = self.serial_port.readline().decode("utf-8", errors="ignore").strip()
+                        if dev_info:
+                            logger.info("Device info: %s", dev_info)
+
+                        # 2. Envio do layout dinâmico completo
+                        with self.lock:
+                            layout_payload = json.dumps(self.get_layout_payload()) + "\n"
+
+                        self.serial_port.write(layout_payload.encode("utf-8"))
+                        logger.info("Sent layout configuration to device on %s", self.serial_port.port)
+                        time.sleep(0.3)
+                        ack = self.serial_port.readline().decode("utf-8", errors="ignore").strip()
+                        if ack:
+                            logger.info("Layout ACK from device: %s", ack)
+                        time.sleep(0.2)
                     except Exception:
                         logger.error(
-                            "Failed to send initial config to device on %s",
+                            "Failed to perform handshake and send layout to device on %s",
                             self.serial_port.port,
                             exc_info=True,
                         )
