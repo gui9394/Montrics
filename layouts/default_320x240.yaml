@@ -246,14 +246,14 @@ widgets:
     points: 30
     auto_scale: true
     series:
-      - bind: fps_out
-        color: "#ED1C24"
-      - bind: fps_out_min
-        color: "#FF868A"
       - bind: fps_app
         color: "#FFFFFF"
       - bind: fps_app_min
         color: "#969797"
+      - bind: fps_out
+        color: "#ED1C24"
+      - bind: fps_out_min
+        color: "#FF868A"
 
   # Linha 1: FPS Out (Saída / com FG)
   - id: dot_fps_out

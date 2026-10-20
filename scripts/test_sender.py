@@ -177,7 +177,7 @@ def main():
         # 4. Aguarda confirmação layout_ack
         ack = decode_frame(ser, timeout=2.0)
         if ack:
-            print(f"[LAYOUT_ACK Recebido]: status={ack.get('status')}, widgets={ack.get('widgets_count')}, heap={ack.get('free_heap')} bytes")
+            print(f"[LAYOUT_ACK Recebido]: {ack}")
         time.sleep(0.5)
 
         print("\nEnviando telemetria 'data' em MessagePack binário a cada 500ms... (Ctrl+C para parar)\n")
@@ -187,10 +187,8 @@ def main():
             data = generate_telemetry_data()
             frame = encode_frame(data)
             ser.write(frame)
-            
-            json_equiv_len = len(json.dumps(data))
-            reduction = (1.0 - (len(frame) / json_equiv_len)) * 100.0
-            print(f"[DATA MsgPack]: {len(frame)} bytes (JSON equivalente: {json_equiv_len} bytes, redução de {reduction:.1f}%) | CPU: {data['cpu_use']}% FPS Out: {data['fps_out']}")
+
+            print(f"[DATA MsgPack]: {data}")
             
             time.sleep(0.5)
             
