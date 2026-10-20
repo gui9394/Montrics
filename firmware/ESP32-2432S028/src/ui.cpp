@@ -215,7 +215,7 @@ bool UI_LoadLayout(const JsonDocument& doc) {
 
             lv_obj_align(lbl, align, x, y);
 
-            if (w.containsKey("bind")) {
+            if (!w["bind"].isNull()) {
                 DynamicBinding bind;
                 bind.bind_key = w["bind"].as<String>();
                 bind.type = WIDGET_LABEL;
@@ -233,7 +233,7 @@ bool UI_LoadLayout(const JsonDocument& doc) {
             if (icon_dsc) {
                 lv_img_set_src(img, icon_dsc);
             }
-            if (w.containsKey("color")) {
+            if (!w["color"].isNull()) {
                 lv_color_t c = parse_hex_color(w["color"].as<const char*>());
                 lv_obj_set_style_img_recolor(img, c, 0);
                 lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, 0);
@@ -277,14 +277,14 @@ bool UI_LoadLayout(const JsonDocument& doc) {
             int chart_idx = (int)g_charts.size();
             g_charts.push_back(ct);
 
-            if (w.containsKey("series")) {
+            if (!w["series"].isNull()) {
                 JsonArrayConst series_arr = w["series"].as<JsonArrayConst>();
                 for (JsonObjectConst s : series_arr) {
                     const char* s_color_str = s["color"] | "#00E676";
                     lv_color_t s_color = parse_hex_color(s_color_str, lv_color_hex(0x00E676));
                     lv_chart_series_t* ser = lv_chart_add_series(chart, s_color, LV_CHART_AXIS_PRIMARY_Y);
 
-                    if (s.containsKey("bind")) {
+                    if (!s["bind"].isNull()) {
                         DynamicBinding bind;
                         bind.bind_key = s["bind"].as<String>();
                         bind.type = WIDGET_CHART_SERIES;
@@ -317,7 +317,7 @@ bool UI_LoadLayout(const JsonDocument& doc) {
 
             lv_obj_align(box, align, x, y);
 
-            if (w.containsKey("bind")) {
+            if (!w["bind"].isNull()) {
                 DynamicBinding bind;
                 bind.bind_key = w["bind"].as<String>();
                 bind.type = WIDGET_BOOLEAN_BOX;
@@ -338,16 +338,16 @@ bool UI_LoadLayout(const JsonDocument& doc) {
             int b_max = w["max"] | 100;
             lv_bar_set_range(bar, b_min, b_max);
 
-            if (w.containsKey("color")) {
+            if (!w["color"].isNull()) {
                 lv_obj_set_style_bg_color(bar, parse_hex_color(w["color"].as<const char*>()), LV_PART_INDICATOR);
             }
-            if (w.containsKey("bg_color")) {
+            if (!w["bg_color"].isNull()) {
                 lv_obj_set_style_bg_color(bar, parse_hex_color(w["bg_color"].as<const char*>()), LV_PART_MAIN);
             }
 
             lv_obj_align(bar, align, x, y);
 
-            if (w.containsKey("bind")) {
+            if (!w["bind"].isNull()) {
                 DynamicBinding bind;
                 bind.bind_key = w["bind"].as<String>();
                 bind.type = WIDGET_BAR;
@@ -423,7 +423,7 @@ void UI_UpdateData(const JsonDocument& doc) {
     DisplayHAL_SetBacklight(true);
 
     for (const auto& bind : g_bindings) {
-        if (!doc.containsKey(bind.bind_key)) continue;
+        if (doc[bind.bind_key].isNull()) continue;
 
         JsonVariantConst val = doc[bind.bind_key];
 

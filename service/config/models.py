@@ -15,7 +15,7 @@ class DaemonConfig:
 
     gpu_id: str = ""  # PCI Bus ID (e.g. "0000:03:00.0")
     device_serial_port: str = ""  # Serial port path (e.g. "/dev/serial/by-id/..." or "COM3")
-    layout_file: str = "layouts/default_320x240.json"
+    layout_file: str = "layouts/default_320x240.yaml"
 
     temp_unit: str = "C"  # "C", "°C", "F", "°F", "K"
     mem_unit: str = "GB"  # "GB", "MB"

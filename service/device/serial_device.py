@@ -1,15 +1,63 @@
 import json
 import logging
 import os
+import struct
 import serial
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple, Union
 
+try:
+    import msgpack
+except ImportError:
+    msgpack = None
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
 from config.models import DaemonConfig
 from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor
 
 logger = logging.getLogger(__name__)
+MAGIC_HEADER = b"\xAA\x55"
+
+
+def encode_frame(payload_dict: dict) -> bytes:
+    """Empacota um dicionário em MessagePack com cabeçalho de 4 bytes (0xAA 0x55 + length uint16)."""
+    if msgpack:
+        packed = msgpack.packb(payload_dict, use_bin_type=True)
+        length = len(packed)
+        return MAGIC_HEADER + struct.pack(">H", length) + packed
+    # Fallback para JSON line se msgpack não estiver disponível
+    return json.dumps(payload_dict).encode("utf-8") + b"\n"
+
+
+def decode_frame(ser: serial.Serial, timeout: float = 1.0) -> dict:
+    """Decodifica resposta da serial (frame MessagePack ou JSON line)."""
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        b1 = ser.read(1)
+        if not b1:
+            continue
+
+        if b1 == b"\xAA":
+            b2 = ser.read(1)
+            if b2 == b"\x55":
+                len_bytes = ser.read(2)
+                if len(len_bytes) == 2:
+                    length = struct.unpack(">H", len_bytes)[0]
+                    payload_bytes = ser.read(length)
+                    if len(payload_bytes) == length and msgpack:
+                        return msgpack.unpackb(payload_bytes, raw=False)
+        elif b1 in (b"{", b"["):
+            line = b1 + ser.readline()
+            try:
+                return json.loads(line.decode("utf-8", errors="ignore").strip())
+            except Exception:
+                pass
+    return {}
 
 
 class SerialDevice:
@@ -24,17 +72,25 @@ class SerialDevice:
         self.thread: Optional[threading.Thread] = None
 
     def get_layout_payload(self) -> Dict[str, Any]:
-        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240.json")
+        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240.yaml")
         candidates = [
             layout_path,
             os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), layout_path),
             os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), layout_path),
         ]
+        # Adiciona alternativa com extensão trocada (.yaml <-> .json)
+        alt_path = layout_path.replace(".yaml", ".json") if layout_path.endswith(".yaml") else layout_path.replace(".json", ".yaml")
+        candidates.append(alt_path)
+        candidates.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), alt_path))
+
         for p in candidates:
             if os.path.isfile(p):
                 try:
                     with open(p, "r", encoding="utf-8") as f:
-                        data = json.load(f)
+                        if (p.endswith(".yaml") or p.endswith(".yml")) and yaml:
+                            data = yaml.safe_load(f)
+                        else:
+                            data = json.load(f)
                         data["type"] = "layout_config"
                         logger.info("Loaded dynamic layout from %s with %d widgets", p, len(data.get("widgets", [])))
                         return data
@@ -127,7 +183,7 @@ class SerialDevice:
         logger.info("Attempting to connect to serial device on port: %s", port_path)
         try:
             ser = serial.Serial(port_path, self.baud_rate, timeout=1)
-            time.sleep(1.5)  # Wait for ESP32 to settle if DTR line reset was triggered
+            time.sleep(1.5)  # Aguarda estabilização do ESP32 após conexão DTR
             logger.info("Successfully connected to device on port %s", port_path)
             self.serial_port = ser
             return True
@@ -145,21 +201,20 @@ class SerialDevice:
                 if connected:
                     try:
                         # 1. Handshake / Busca de Dispositivo
-                        search_payload = json.dumps({"type": "device_search", "device": "PcMon"}) + "\n"
-                        self.serial_port.write(search_payload.encode("utf-8"))
+                        self.serial_port.write(encode_frame({"type": "device_search", "device": "PcMon"}))
                         time.sleep(0.3)
-                        dev_info = self.serial_port.readline().decode("utf-8", errors="ignore").strip()
+                        dev_info = decode_frame(self.serial_port, timeout=1.5)
                         if dev_info:
                             logger.info("Device info: %s", dev_info)
 
-                        # 2. Envio do layout dinâmico completo
+                        # 2. Envio do layout dinâmico completo em MessagePack
                         with self.lock:
-                            layout_payload = json.dumps(self.get_layout_payload()) + "\n"
+                            layout_frame = encode_frame(self.get_layout_payload())
 
-                        self.serial_port.write(layout_payload.encode("utf-8"))
-                        logger.info("Sent layout configuration to device on %s", self.serial_port.port)
+                        self.serial_port.write(layout_frame)
+                        logger.info("Sent layout configuration to device on %s (%d bytes)", self.serial_port.port, len(layout_frame))
                         time.sleep(0.3)
-                        ack = self.serial_port.readline().decode("utf-8", errors="ignore").strip()
+                        ack = decode_frame(self.serial_port, timeout=2.0)
                         if ack:
                             logger.info("Layout ACK from device: %s", ack)
                         time.sleep(0.2)
@@ -186,9 +241,9 @@ class SerialDevice:
                     raw_telemetry = self.data_provider.get_telemetry()
                     if raw_telemetry:
                         payload_dict = self._format_telemetry_payload(raw_telemetry)
-                        payload = json.dumps(payload_dict) + "\n"
-                        logger.debug("Writing telemetry to serial: %s", payload.strip())
-                        self.serial_port.write(payload.encode("utf-8"))
+                        frame = encode_frame(payload_dict)
+                        logger.debug("Writing telemetry frame to serial (%d bytes)", len(frame))
+                        self.serial_port.write(frame)
                 except Exception:
                     logger.error(
                         "Error writing telemetry to serial port", exc_info=True

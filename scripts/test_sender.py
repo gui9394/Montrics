@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import random
+import struct
 import sys
 import time
 
@@ -13,13 +14,65 @@ except ImportError:
     print("Instale executando: pip install pyserial")
     sys.exit(1)
 
+try:
+    import msgpack
+except ImportError:
+    print("Erro: A biblioteca 'msgpack' não está instalada.")
+    print("Instale executando: pip install msgpack")
+    sys.exit(1)
+
+try:
+    import yaml
+except ImportError:
+    print("Erro: A biblioteca 'pyyaml' não está instalada.")
+    print("Instale executando: pip install pyyaml")
+    sys.exit(1)
+
+MAGIC_HEADER = b"\xAA\x55"
 DEFAULT_PORT = '/dev/ttyUSB0'
 DEFAULT_BAUD = 115200
 DEFAULT_LAYOUT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     'layouts',
-    'default_320x240.json'
+    'default_320x240.yaml'
 )
+
+
+def encode_frame(payload_dict: dict) -> bytes:
+    """Empacota um dicionário em MessagePack com cabeçalho 0xAA 0x55 + tamanho uint16."""
+    packed = msgpack.packb(payload_dict, use_bin_type=True)
+    length = len(packed)
+    header = MAGIC_HEADER + struct.pack(">H", length)
+    return header + packed
+
+
+def decode_frame(ser: serial.Serial, timeout: float = 1.5) -> dict:
+    """Lê da porta serial aguardando frame MessagePack ou linha JSON de resposta."""
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        b1 = ser.read(1)
+        if not b1:
+            continue
+
+        # Detecta cabeçalho binário MessagePack 0xAA 0x55
+        if b1 == b"\xAA":
+            b2 = ser.read(1)
+            if b2 == b"\x55":
+                len_bytes = ser.read(2)
+                if len(len_bytes) == 2:
+                    length = struct.unpack(">H", len_bytes)[0]
+                    payload_bytes = ser.read(length)
+                    if len(payload_bytes) == length:
+                        return msgpack.unpackb(payload_bytes, raw=False)
+        elif b1 in (b"{", b"["):
+            # Fallback para linha JSON
+            line = b1 + ser.readline()
+            try:
+                return json.loads(line.decode("utf-8", errors="ignore").strip())
+            except Exception:
+                pass
+    return {}
+
 
 def get_device_search_payload():
     return {
@@ -27,13 +80,22 @@ def get_device_search_payload():
         "device": "PcMon"
     }
 
-def load_layout_payload(layout_file: str):
+
+def load_layout_payload(layout_file: str) -> dict:
     if not os.path.exists(layout_file):
         raise FileNotFoundError(f"Arquivo de layout não encontrado: {layout_file}")
     with open(layout_file, 'r', encoding='utf-8') as f:
-        return json.load(f)
+        if layout_file.endswith(".yaml") or layout_file.endswith(".yml"):
+            data = yaml.safe_load(f)
+        else:
+            data = json.load(f)
+    if "type" not in data:
+        data["type"] = "layout_config"
+    return data
+
 
 data_counter = 0
+
 
 def generate_telemetry_data():
     global data_counter
@@ -77,55 +139,58 @@ def generate_telemetry_data():
         "fg_active": fg_active
     }
 
+
 def main():
-    parser = argparse.ArgumentParser(description="PcMon Dynamic Layout & Telemetry Sender Test")
+    parser = argparse.ArgumentParser(description="PcMon MessagePack & YAML Dynamic Layout Sender")
     parser.add_argument("--port", "-p", default=DEFAULT_PORT, help="Porta serial (padrão: /dev/ttyUSB0)")
     parser.add_argument("--baud", "-b", type=int, default=DEFAULT_BAUD, help="Baud rate (padrão: 115200)")
-    parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout JSON")
+    parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout (YAML ou JSON)")
     args = parser.parse_args()
 
     print(f"Tentando conectar na porta {args.port} a {args.baud} bps...")
     
     try:
-        ser = serial.Serial(args.port, args.baud, timeout=2)
+        ser = serial.Serial(args.port, args.baud, timeout=1)
         time.sleep(2)  # Aguarda estabilização do ESP32 após conexão DTR
         
-        # 1. Envia Pacote de Busca de Dispositivo (device_search)
+        # 1. Envia Busca de Dispositivo em MessagePack
         search_data = get_device_search_payload()
-        search_payload = json.dumps(search_data) + "\n"
-        ser.write(search_payload.encode('utf-8'))
-        print(f"[SEARCH Enviado]: {search_payload.strip()}")
+        ser.write(encode_frame(search_data))
+        print(f"[SEARCH Enviado via MessagePack]")
         
-        # 2. Aguarda resposta device_info do firmware
-        response_line = ser.readline().decode('utf-8', errors='ignore').strip()
-        if response_line:
-            print(f"[DEVICE_INFO Recebido]: {response_line}")
+        # 2. Aguarda resposta device_info
+        dev_info = decode_frame(ser, timeout=2.0)
+        if dev_info:
+            print(f"[DEVICE_INFO Recebido]: {dev_info}")
         else:
             print("[AVISO]: Nenhuma resposta recebida para o search (dispositivo em modo escuta passiva).")
 
-        time.sleep(0.5)
+        time.sleep(0.3)
 
-        # 3. Envia Pacote de Layout Dinâmico (layout_config)
+        # 3. Carrega e envia Layout Dinâmico (YAML -> MessagePack)
         layout_data = load_layout_payload(args.layout)
-        layout_payload = json.dumps(layout_data) + "\n"
-        ser.write(layout_payload.encode('utf-8'))
-        print(f"[LAYOUT_CONFIG Enviado]: {len(layout_data.get('widgets', []))} widgets configurados.")
+        layout_frame = encode_frame(layout_data)
+        ser.write(layout_frame)
+        widgets_count = len(layout_data.get("widgets", []))
+        print(f"[LAYOUT_CONFIG Enviado]: {widgets_count} widgets carregados de '{os.path.basename(args.layout)}' ({len(layout_frame)} bytes binários).")
 
-        # 4. Aguarda confirmação layout_ack do firmware
-        ack_line = ser.readline().decode('utf-8', errors='ignore').strip()
-        if ack_line:
-            print(f"[LAYOUT_ACK Recebido]: {ack_line}")
+        # 4. Aguarda confirmação layout_ack
+        ack = decode_frame(ser, timeout=2.0)
+        if ack:
+            print(f"[LAYOUT_ACK Recebido]: status={ack.get('status')}, widgets={ack.get('widgets_count')}, heap={ack.get('free_heap')} bytes")
         time.sleep(0.5)
 
-        print("\nEnviando telemetria 'data' a cada 500ms... (Ctrl+C para parar)\n")
+        print("\nEnviando telemetria 'data' em MessagePack binário a cada 500ms... (Ctrl+C para parar)\n")
         
-        # 5. Loop contínuo de telemetria desacoplada
+        # 5. Loop contínuo de telemetria binária
         while True:
             data = generate_telemetry_data()
-            payload = json.dumps(data) + "\n"
+            frame = encode_frame(data)
+            ser.write(frame)
             
-            ser.write(payload.encode('utf-8'))
-            print(f"[DATA Enviado]: {payload.strip()}")
+            json_equiv_len = len(json.dumps(data))
+            reduction = (1.0 - (len(frame) / json_equiv_len)) * 100.0
+            print(f"[DATA MsgPack]: {len(frame)} bytes (JSON equivalente: {json_equiv_len} bytes, redução de {reduction:.1f}%) | CPU: {data['cpu_use']}% FPS Out: {data['fps_out']}")
             
             time.sleep(0.5)
             
@@ -137,6 +202,7 @@ def main():
     finally:
         if 'ser' in locals() and ser.is_open:
             ser.close()
+
 
 if __name__ == "__main__":
     main()

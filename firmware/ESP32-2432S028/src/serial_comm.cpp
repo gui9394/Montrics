@@ -4,19 +4,49 @@
 
 static unsigned long lastUpdateMillis = 0;
 static const unsigned long TIMEOUT_MILLIS = 3500;
-static String rxBuffer = "";
+
+const uint8_t MAGIC_1 = 0xAA;
+const uint8_t MAGIC_2 = 0x55;
+
+enum RxState {
+    STATE_IDLE,
+    STATE_MAGIC_2,
+    STATE_LEN_H,
+    STATE_LEN_L,
+    STATE_PAYLOAD_BIN,
+    STATE_JSON_LINE
+};
+
+static RxState rxState = STATE_IDLE;
+static uint16_t expectedLen = 0;
+static uint16_t rxIndex = 0;
+static uint8_t rxBuffer[8192];
+static String jsonBuffer = "";
+static bool lastSenderUsedBinary = false;
 
 void SerialComm_Init(unsigned long baud_rate) {
     Serial.setRxBufferSize(8192);
     Serial.begin(baud_rate);
-    rxBuffer.reserve(4096);
+    jsonBuffer.reserve(4096);
+}
+
+void SerialComm_SendFrame(const JsonDocument& doc) {
+    size_t len = measureMsgPack(doc);
+    uint8_t header[4];
+    header[0] = MAGIC_1;
+    header[1] = MAGIC_2;
+    header[2] = (uint8_t)((len >> 8) & 0xFF);
+    header[3] = (uint8_t)(len & 0xFF);
+    Serial.write(header, 4);
+    serializeMsgPack(doc, Serial);
 }
 
 void SerialComm_SendDeviceInfo() {
     JsonDocument doc;
     doc["type"] = "device_info";
     doc["device"] = "PcMon";
-    doc["protocol"] = "2.0";
+    doc["protocol"] = "2.1"; // 2.1 suporta MessagePack e YAML
+    doc["format"] = lastSenderUsedBinary ? "msgpack" : "json";
 
     JsonObject screen = doc["screen"].to<JsonObject>();
     screen["w"] = 320;
@@ -48,8 +78,12 @@ void SerialComm_SendDeviceInfo() {
     widgets.add("box");
     widgets.add("bar");
 
-    serializeJson(doc, Serial);
-    Serial.println();
+    if (lastSenderUsedBinary) {
+        SerialComm_SendFrame(doc);
+    } else {
+        serializeJson(doc, Serial);
+        Serial.println();
+    }
 }
 
 void SerialComm_SendLayoutAck(bool success, int widget_count, const char* msg) {
@@ -61,53 +95,123 @@ void SerialComm_SendLayoutAck(bool success, int widget_count, const char* msg) {
     if (msg) {
         doc["message"] = msg;
     }
-    serializeJson(doc, Serial);
-    Serial.println();
+
+    if (lastSenderUsedBinary) {
+        SerialComm_SendFrame(doc);
+    } else {
+        serializeJson(doc, Serial);
+        Serial.println();
+    }
+}
+
+static bool process_received_doc(const JsonDocument& doc) {
+    bool dataUpdated = false;
+    const char* type = doc["type"] | "";
+
+    if (strcmp(type, "device_search") == 0 || strcmp(type, "search") == 0 || strcmp(type, "ping") == 0) {
+        SerialComm_SendDeviceInfo();
+    }
+    else if (strcmp(type, "layout_config") == 0 || strcmp(type, "layout") == 0) {
+        bool ok = UI_LoadLayout(doc);
+        int count = doc["widgets"].size();
+        SerialComm_SendLayoutAck(ok, count);
+        lastUpdateMillis = millis();
+    }
+    else if (strcmp(type, "data") == 0 || !doc["cpu_use"].isNull() || !doc["fps_app"].isNull()) {
+        UI_UpdateData(doc);
+        lastUpdateMillis = millis();
+        dataUpdated = true;
+    }
+
+    return dataUpdated;
 }
 
 bool SerialComm_Update() {
     bool dataUpdated = false;
 
     while (Serial.available() > 0) {
-        char c = (char)Serial.read();
+        uint8_t b = (uint8_t)Serial.read();
 
-        if (c == '\n') {
-            rxBuffer.trim();
-            if (rxBuffer.length() > 0) {
-                JsonDocument doc;
-                DeserializationError error = deserializeJson(doc, rxBuffer);
-
-                if (!error) {
-                    const char* type = doc["type"] | "";
-
-                    if (strcmp(type, "device_search") == 0 || strcmp(type, "search") == 0 || strcmp(type, "ping") == 0) {
-                        SerialComm_SendDeviceInfo();
-                    }
-                    else if (strcmp(type, "layout_config") == 0 || strcmp(type, "layout") == 0) {
-                        bool ok = UI_LoadLayout(doc);
-                        int count = doc["widgets"].size();
-                        SerialComm_SendLayoutAck(ok, count);
-                        lastUpdateMillis = millis();
-                    }
-                    else if (strcmp(type, "data") == 0 || doc.containsKey("cpu_use") || doc.containsKey("fps_app")) {
-                        UI_UpdateData(doc);
-                        lastUpdateMillis = millis();
-                        dataUpdated = true;
-                    }
-                } else {
-                    Serial.print("JSON Error: ");
-                    Serial.println(error.f_str());
+        switch (rxState) {
+            case STATE_IDLE:
+                if (b == MAGIC_1) {
+                    rxState = STATE_MAGIC_2;
+                } else if (b == '{') {
+                    jsonBuffer = "{";
+                    rxState = STATE_JSON_LINE;
                 }
-            }
-            rxBuffer = "";
-        } else if (c != '\r') {
-            if (rxBuffer.length() < 8000) {
-                rxBuffer += c;
-            }
+                break;
+
+            case STATE_MAGIC_2:
+                if (b == MAGIC_2) {
+                    rxState = STATE_LEN_H;
+                } else if (b == MAGIC_1) {
+                    rxState = STATE_MAGIC_2;
+                } else {
+                    rxState = STATE_IDLE;
+                }
+                break;
+
+            case STATE_LEN_H:
+                expectedLen = ((uint16_t)b) << 8;
+                rxState = STATE_LEN_L;
+                break;
+
+            case STATE_LEN_L:
+                expectedLen |= b;
+                rxIndex = 0;
+                if (expectedLen > 0 && expectedLen <= sizeof(rxBuffer)) {
+                    rxState = STATE_PAYLOAD_BIN;
+                } else {
+                    rxState = STATE_IDLE;
+                }
+                break;
+
+            case STATE_PAYLOAD_BIN:
+                rxBuffer[rxIndex++] = b;
+                if (rxIndex >= expectedLen) {
+                    JsonDocument doc;
+                    DeserializationError err = deserializeMsgPack(doc, rxBuffer, expectedLen);
+                    if (!err) {
+                        lastSenderUsedBinary = true;
+                        if (process_received_doc(doc)) {
+                            dataUpdated = true;
+                        }
+                    } else {
+                        Serial.print("MsgPack Error: ");
+                        Serial.println(err.f_str());
+                    }
+                    rxState = STATE_IDLE;
+                }
+                break;
+
+            case STATE_JSON_LINE:
+                if (b == '\n') {
+                    jsonBuffer.trim();
+                    if (jsonBuffer.length() > 0) {
+                        JsonDocument doc;
+                        DeserializationError err = deserializeJson(doc, jsonBuffer);
+                        if (!err) {
+                            lastSenderUsedBinary = false;
+                            if (process_received_doc(doc)) {
+                                dataUpdated = true;
+                            }
+                        } else {
+                            Serial.print("JSON Error: ");
+                            Serial.println(err.f_str());
+                        }
+                    }
+                    jsonBuffer = "";
+                    rxState = STATE_IDLE;
+                } else if (b != '\r') {
+                    if (jsonBuffer.length() < 8000) {
+                        jsonBuffer += (char)b;
+                    }
+                }
+                break;
         }
     }
 
-    // Timeout de conexão
     if (lastUpdateMillis > 0 && (millis() - lastUpdateMillis > TIMEOUT_MILLIS)) {
         UI_SetConnected(false);
     }

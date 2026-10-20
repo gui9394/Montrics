@@ -1,16 +1,21 @@
 import json
 import os
+import struct
 import unittest
 from unittest.mock import MagicMock
 
+import msgpack
+import yaml
+
 from config.models import DaemonConfig
-from device.serial_device import SerialDevice
+from device.serial_device import SerialDevice, encode_frame
 from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor
 
 
-def test_serial_device_layout_loading():
+def test_serial_device_yaml_layout_loading():
     mock_provider = MagicMock(spec=HardwareMonitor)
     config = DaemonConfig()
+    config.layout_file = "layouts/default_320x240.yaml"
     dev = SerialDevice(mock_provider, config)
 
     layout = dev.get_layout_payload()
@@ -26,6 +31,23 @@ def test_serial_device_layout_loading():
         assert "type" in widget
         assert "x" in widget
         assert "y" in widget
+
+
+def test_encode_frame_msgpack_framing():
+    test_dict = {"type": "data", "cpu_use": 75, "fps_out": 120}
+    frame = encode_frame(test_dict)
+
+    # Magic 0xAA 0x55
+    assert frame[:2] == b"\xAA\x55"
+
+    # 2 bytes big-endian length
+    length = struct.unpack(">H", frame[2:4])[0]
+    payload = frame[4:]
+    assert len(payload) == length
+
+    # Unpack MessagePack
+    unpacked = msgpack.unpackb(payload, raw=False)
+    assert unpacked == test_dict
 
 
 def test_serial_device_telemetry_payload():
