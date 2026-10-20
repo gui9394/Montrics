@@ -19,14 +19,14 @@ fi
 
 echo "==> Instalando em $INSTALL_DIR (Jogos Nativos)..."
 mkdir -p "$INSTALL_DIR"
-cp "$SCRIPT_DIR/pcmon_telemetry.so" "$SCRIPT_DIR/pcmon_telemetry.json" "$INSTALL_DIR/"
-cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$INSTALL_DIR/" 2>/dev/null || true
+cp "$SCRIPT_DIR/montrics_telemetry.so" "$SCRIPT_DIR/montrics_telemetry.json" "$INSTALL_DIR/"
+cp "$SCRIPT_DIR/montrics_telemetry_32.so" "$SCRIPT_DIR/montrics_telemetry_32.json" "$INSTALL_DIR/" 2>/dev/null || true
 
 if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
     echo "==> Instalando em $STEAM_FLATPAK_DIR (Steam Flatpak)..."
     mkdir -p "$STEAM_FLATPAK_DIR"
-    cp "$SCRIPT_DIR/pcmon_telemetry.so" "$SCRIPT_DIR/pcmon_telemetry.json" "$STEAM_FLATPAK_DIR/"
-    cp "$SCRIPT_DIR/pcmon_telemetry_32.so" "$SCRIPT_DIR/pcmon_telemetry_32.json" "$STEAM_FLATPAK_DIR/" 2>/dev/null || true
+    cp "$SCRIPT_DIR/montrics_telemetry.so" "$SCRIPT_DIR/montrics_telemetry.json" "$STEAM_FLATPAK_DIR/"
+    cp "$SCRIPT_DIR/montrics_telemetry_32.so" "$SCRIPT_DIR/montrics_telemetry_32.json" "$STEAM_FLATPAK_DIR/" 2>/dev/null || true
 fi
 
 echo "==> Instalação concluída com sucesso!"

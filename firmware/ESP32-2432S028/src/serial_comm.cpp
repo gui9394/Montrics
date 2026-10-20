@@ -44,7 +44,7 @@ void SerialComm_SendFrame(const JsonDocument& doc) {
 void SerialComm_SendDeviceInfo() {
     JsonDocument doc;
     doc["type"] = "device_info";
-    doc["device"] = "PcMon";
+    doc["device"] = "Montrics";
     doc["protocol"] = "2.1"; // 2.1 suporta MessagePack e YAML
     doc["format"] = lastSenderUsedBinary ? "msgpack" : "json";
 

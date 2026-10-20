@@ -33,7 +33,7 @@ logger = logging.getLogger("main")
 
 
 def main():
-    logger.info("Starting PcMon Daemon...")
+    logger.info("Starting Montrics Daemon...")
     config_manager = ConfigManager()
     config = config_manager.load()
 
@@ -51,7 +51,7 @@ def main():
 
     hardware_monitor.start()
     device_manager.start()
-    logger.info("PcMon Daemon running. Press Ctrl+C to exit.")
+    logger.info("Montrics Daemon running. Press Ctrl+C to exit.")
 
     try:
         while True:

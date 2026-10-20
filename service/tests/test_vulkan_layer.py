@@ -121,10 +121,19 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
 
     def test_env_var_port_override(self):
-        os.environ["PCMON_LAYER_PORT"] = "9999"
+        os.environ["MONTRICS_LAYER_PORT"] = "9999"
         try:
             mon = VulkanFrameMonitor()
             self.assertEqual(mon.port, 9999)
+            mon.stop()
+        finally:
+            del os.environ["MONTRICS_LAYER_PORT"]
+
+    def test_legacy_env_var_port_override(self):
+        os.environ["PCMON_LAYER_PORT"] = "9998"
+        try:
+            mon = VulkanFrameMonitor()
+            self.assertEqual(mon.port, 9998)
             mon.stop()
         finally:
             del os.environ["PCMON_LAYER_PORT"]

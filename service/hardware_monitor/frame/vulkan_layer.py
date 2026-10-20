@@ -17,7 +17,7 @@ class VulkanFrameMonitor(FrameMonitor):
     """
     Provider that listens on a fixed UDP socket port (9881) for incoming
     telemetry from the Vulkan Implicit Layer. The port can also be customized
-    via constructor or the PCMON_LAYER_PORT environment variable.
+    via constructor or the MONTRICS_LAYER_PORT environment variable.
     """
 
     def __init__(self, port: Optional[int] = None):
@@ -34,7 +34,7 @@ class VulkanFrameMonitor(FrameMonitor):
         if port is not None:
             self.port = port
         else:
-            env_p = os.environ.get("PCMON_LAYER_PORT")
+            env_p = os.environ.get("MONTRICS_LAYER_PORT") or os.environ.get("PCMON_LAYER_PORT")
             self.port = int(env_p) if env_p and env_p.isdigit() else DEFAULT_VULKAN_PORT
 
         self._running = True

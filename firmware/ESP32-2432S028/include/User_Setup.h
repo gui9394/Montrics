@@ -21,7 +21,7 @@
 // Orientação
 // #define TFT_INVERSION_OFF // Descomente caso cores invertidas persistam
 
-// Fontes nativas do TFT_eSPI desativadas (o PcMon utiliza LVGL com fontes em Flash)
+// Fontes nativas do TFT_eSPI desativadas (o Montrics utiliza LVGL com fontes em Flash)
 // #define LOAD_GLCD
 // #define LOAD_FONT2
 // #define LOAD_FONT4

@@ -4,7 +4,8 @@ import tomllib
 from typing import Any, Dict
 from .models import DaemonConfig
 
-CONFIG_PATH = os.path.expanduser("~/.config/PcMon/config.toml")
+CONFIG_PATH = os.path.expanduser("~/.config/Montrics/config.toml")
+LEGACY_CONFIG_PATH = os.path.expanduser("~/.config/PcMon/config.toml")
 logger = logging.getLogger(__name__)
 
 
@@ -27,6 +28,22 @@ class ConfigManager:
 
     def ensure_config_exists(self) -> None:
         if not os.path.exists(self.config_path):
+            if self.config_path == CONFIG_PATH and os.path.exists(LEGACY_CONFIG_PATH):
+                logger.info(
+                    "Migrating existing configuration from %s to %s",
+                    LEGACY_CONFIG_PATH,
+                    self.config_path,
+                )
+                try:
+                    os.makedirs(os.path.dirname(self.config_path), exist_ok=True)
+                    with open(LEGACY_CONFIG_PATH, "r", encoding="utf-8") as src, open(
+                        self.config_path, "w", encoding="utf-8"
+                    ) as dst:
+                        dst.write(src.read())
+                    return
+                except Exception:
+                    logger.warning("Could not migrate legacy config, creating default instead.")
+
             logger.info("Config file not found. Creating default config at: %s", self.config_path)
             try:
                 os.makedirs(os.path.dirname(self.config_path), exist_ok=True)

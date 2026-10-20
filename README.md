@@ -1,6 +1,6 @@
-# PcMon - Monitor de Hardware
+# Montrics - Monitor de Hardware
 
-PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS, FPS Mínimo e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
+Montrics é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS, FPS Mínimo e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
 
 ---
 
@@ -8,7 +8,7 @@ PcMon é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, R
 
 O projeto é dividido em duas partes principais:
 
-1. **PC Host (Serviço de Coleta):** Um aplicativo rodando no PC (Windows/Linux) responsável por varrer as portas seriais do sistema, descobrir o display PcMon via handshake, capturar os dados dos sensores de hardware e enviar os pacotes JSON pela porta USB (Serial).
+1. **PC Host (Serviço de Coleta):** Um aplicativo rodando no PC (Windows/Linux) responsável por varrer as portas seriais do sistema, descobrir o display Montrics via handshake, capturar os dados dos sensores de hardware e enviar os pacotes JSON pela porta USB (Serial).
 2. **Display/Firmware:** Um firmware embarcado, atualmente implementado para a placa ESP32-2432S028 ("Cheap Yellow Display"), que faz a leitura não-bloqueante da porta Serial, responde a requisições de varredura `device_search`, deserializa o JSON e desenha a interface gráfica em tempo real usando a biblioteca LVGL 8.
 
 ---
@@ -47,7 +47,7 @@ Enviado pelo PC Host ao abrir e testar cada porta serial do sistema.
 ```json
 {
   "type": "device_search",
-  "device": "PcMon"
+  "device": "Montrics"
 }
 ```
 
@@ -57,7 +57,7 @@ Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
 ```json
 {
   "type": "device_info",
-  "device": "PcMon",
+  "device": "Montrics",
   "version": "1.0.0",
   "firmware": "ESP32-2432S028",
   "display": "320x240",
@@ -167,7 +167,7 @@ Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmica
 - `/service/`: Serviço daemon em Python para coleta de telemetria do PC Host.
   - Gerenciado via **Poetry** (`pyproject.toml`).
   - Instalação das dependências: `cd service && poetry install`
-  - Execução do daemon: `poetry run pcmon-daemon` (ou `poetry run python daemon.py`)
+  - Execução do daemon: `poetry run montrics-daemon` (ou `poetry run python daemon.py`)
 - `/scripts/`:
   - `test_sender.py`: Script de teste em Python para enviar payloads JSON pela porta Serial.
   - `resize_icons.py`: Script de conversão para redimensionar ícones C em canvas 20x20px quadrados.

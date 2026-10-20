@@ -199,7 +199,7 @@ class SerialDevice:
                 if connected:
                     try:
                         # 1. Handshake / Busca de Dispositivo
-                        self.serial_port.write(encode_frame({"type": "device_search", "device": "PcMon"}))
+                        self.serial_port.write(encode_frame({"type": "device_search", "device": "Montrics"}))
                         time.sleep(0.3)
                         dev_info = decode_frame(self.serial_port, timeout=1.5)
                         if dev_info:

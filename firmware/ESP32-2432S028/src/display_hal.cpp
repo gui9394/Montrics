@@ -26,9 +26,9 @@ void DisplayHAL_Init()
     tft.setRotation(1); // Paisagem (Landscape 320x240)
     tft.fillScreen(TFT_BLACK);
 
-    // O tft.begin() liga o backlight por padrão. Forçamos para ficar DESLIGADO no boot.
+    // Liga o backlight no boot para exibir a mensagem inicial de espera
     pinMode(CYD_BL_PIN, OUTPUT);
-    digitalWrite(CYD_BL_PIN, LOW);
+    digitalWrite(CYD_BL_PIN, HIGH);
 
     lv_init();
 

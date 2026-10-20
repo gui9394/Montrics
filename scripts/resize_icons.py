@@ -2,7 +2,13 @@
 import os
 import re
 
-ICONS_DIR = "/var/home/paulo/Projetos/PcMon/firmware/ESP32-2432S028/src/icons"
+ICONS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "firmware",
+    "ESP32-2432S028",
+    "src",
+    "icons",
+)
 
 def resize_icon(name, map_name):
     filepath = os.path.join(ICONS_DIR, f"{name}.c")

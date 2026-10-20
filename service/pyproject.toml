@@ -1,7 +1,7 @@
 [project]
-name = "pcmon-service"
+name = "montrics-service"
 version = "0.1.0"
-description = "PcMon Host Hardware Monitoring Service"
+description = "Montrics Host Hardware Monitoring Service"
 readme = "../README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
+montrics-daemon = "daemon:main"
 pcmon-daemon = "daemon:main"
 
 [build-system]

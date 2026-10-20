@@ -145,21 +145,40 @@ void UI_Init() {
     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 
+    // Ícone representativo no topo
+    lv_obj_t* icon = lv_img_create(scr);
+    lv_img_set_src(icon, &cpu);
+    lv_obj_set_style_img_recolor(icon, lv_color_hex(0x00E5FF), 0); // Ciano
+    lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
+    lv_obj_align(icon, LV_ALIGN_CENTER, 0, -45);
+
+    // Título Principal
     lv_obj_t* title = lv_label_create(scr);
-    lv_label_set_text(title, "PcMon v2.0");
+    lv_label_set_text(title, "Montrics");
     lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_obj_align(title, LV_ALIGN_CENTER, 0, -20);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, -12);
 
-    lv_obj_t* subtitle = lv_label_create(scr);
-    lv_label_set_text(subtitle, "Aguardando Layout...");
-    lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(subtitle, lv_palette_main(LV_PALETTE_GREY), 0);
-    lv_obj_align(subtitle, LV_ALIGN_CENTER, 0, 15);
+    // Mensagem de Status em Destaque
+    lv_obj_t* status = lv_label_create(scr);
+    lv_label_set_text(status, "Aguardando conexao...");
+    lv_obj_set_style_text_font(status, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(status, lv_color_hex(0x00E676), 0); // Verde suave
+    lv_obj_align(status, LV_ALIGN_CENTER, 0, 18);
+
+    // Informações da Porta Serial / Protocolo
+    lv_obj_t* info = lv_label_create(scr);
+    lv_label_set_text(info, "Serial: 115200 bps | Protocol v2.1");
+    lv_obj_set_style_text_font(info, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(info, lv_palette_main(LV_PALETTE_GREY), 0);
+    lv_obj_align(info, LV_ALIGN_CENTER, 0, 44);
 
     g_bindings.clear();
     g_charts.clear();
     g_has_layout = false;
+
+    // Garante backlight ligado para exibir a tela
+    DisplayHAL_SetBacklight(true);
 }
 
 bool UI_HasLayout() {
@@ -167,7 +186,17 @@ bool UI_HasLayout() {
 }
 
 void UI_SetConnected(bool connected) {
-    DisplayHAL_SetBacklight(connected);
+    if (!connected) {
+        if (!g_has_layout) {
+            // Mantém aceso na tela de espera inicial
+            DisplayHAL_SetBacklight(true);
+        } else {
+            // Desliga backlight após desconexão para economia e evitar burn-in
+            DisplayHAL_SetBacklight(false);
+        }
+    } else {
+        DisplayHAL_SetBacklight(true);
+    }
 }
 
 bool UI_LoadLayout(const JsonDocument& doc) {

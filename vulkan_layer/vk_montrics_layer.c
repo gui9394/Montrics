@@ -19,18 +19,18 @@ static void log_msg(const char *format, ...)
     const char *home = getenv("HOME");
     if (home)
     {
-        snprintf(log_path, sizeof(log_path), "%s/pcmon_layer.log", home);
+        snprintf(log_path, sizeof(log_path), "%s/montrics_layer.log", home);
     }
     else
     {
-        strcpy(log_path, "/tmp/pcmon_layer.log");
+        strcpy(log_path, "/tmp/montrics_layer.log");
     }
     FILE *f = fopen(log_path, "a");
     if (f)
     {
         va_list args;
         va_start(args, format);
-        fprintf(f, "[PcMon Layer] ");
+        fprintf(f, "[Montrics Layer] ");
         vfprintf(f, format, args);
         fprintf(f, "\n");
         va_end(args);
@@ -90,7 +90,7 @@ static PFN_vkAcquireNextImage2KHR next_vkAcquireNextImage2KHR = NULL;
 static PFN_vkGetDeviceProcAddr next_GetDeviceProcAddr = NULL;
 static PFN_vkGetInstanceProcAddr next_GetInstanceProcAddr = NULL;
 
-#define DEFAULT_PCMON_PORT 9881
+#define DEFAULT_MONTRICS_PORT 9881
 
 static void init_network()
 {
@@ -98,9 +98,11 @@ static void init_network()
         return;
     network_initialized = true;
 
-    target_port = DEFAULT_PCMON_PORT;
+    target_port = DEFAULT_MONTRICS_PORT;
 
-    const char *env_port = getenv("PCMON_LAYER_PORT");
+    const char *env_port = getenv("MONTRICS_LAYER_PORT");
+    if (!env_port)
+        env_port = getenv("PCMON_LAYER_PORT");
     if (env_port)
     {
         int p = atoi(env_port);
@@ -341,7 +343,7 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkCreateDevice(VkPhysicalDevice physicalDevice
     return VK_ERROR_INITIALIZATION_FAILED;
 }
 
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL pcmon_vkGetDeviceProcAddr(VkDevice device, const char *pName)
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL montrics_vkGetDeviceProcAddr(VkDevice device, const char *pName)
 {
     if (strcmp(pName, "vkQueuePresentKHR") == 0)
         return (PFN_vkVoidFunction)my_vkQueuePresentKHR;
@@ -380,14 +382,14 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkCreateInstance(const VkInstanceCreateInfo *p
     return VK_ERROR_INITIALIZATION_FAILED;
 }
 
-VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL pcmon_vkGetInstanceProcAddr(VkInstance instance, const char *pName)
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL montrics_vkGetInstanceProcAddr(VkInstance instance, const char *pName)
 {
     if (strcmp(pName, "vkCreateInstance") == 0)
         return (PFN_vkVoidFunction)my_vkCreateInstance;
     if (strcmp(pName, "vkCreateDevice") == 0)
         return (PFN_vkVoidFunction)my_vkCreateDevice;
     if (strcmp(pName, "vkGetDeviceProcAddr") == 0)
-        return (PFN_vkVoidFunction)pcmon_vkGetDeviceProcAddr;
+        return (PFN_vkVoidFunction)montrics_vkGetDeviceProcAddr;
     if (next_GetInstanceProcAddr)
         return next_GetInstanceProcAddr(instance, pName);
     return NULL;
@@ -397,8 +399,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiat
 {
     if (pVersionStruct->loaderLayerInterfaceVersion >= 2)
     {
-        pVersionStruct->pfnGetInstanceProcAddr = pcmon_vkGetInstanceProcAddr;
-        pVersionStruct->pfnGetDeviceProcAddr = pcmon_vkGetDeviceProcAddr;
+        pVersionStruct->pfnGetInstanceProcAddr = montrics_vkGetInstanceProcAddr;
+        pVersionStruct->pfnGetDeviceProcAddr = montrics_vkGetDeviceProcAddr;
         pVersionStruct->pfnGetPhysicalDeviceProcAddr = NULL;
     }
     return VK_SUCCESS;

@@ -77,7 +77,7 @@ def decode_frame(ser: serial.Serial, timeout: float = 1.5) -> dict:
 def get_device_search_payload():
     return {
         "type": "device_search",
-        "device": "PcMon"
+        "device": "Montrics"
     }
 
 
@@ -141,7 +141,7 @@ def generate_telemetry_data():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PcMon MessagePack & YAML Dynamic Layout Sender")
+    parser = argparse.ArgumentParser(description="Montrics MessagePack & YAML Dynamic Layout Sender")
     parser.add_argument("--port", "-p", default=DEFAULT_PORT, help="Porta serial (padrão: /dev/ttyUSB0)")
     parser.add_argument("--baud", "-b", type=int, default=DEFAULT_BAUD, help="Baud rate (padrão: 115200)")
     parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout (YAML ou JSON)")
