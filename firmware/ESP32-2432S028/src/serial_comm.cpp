@@ -117,7 +117,7 @@ static bool process_received_doc(const JsonDocument& doc) {
         SerialComm_SendLayoutAck(ok, count);
         lastUpdateMillis = millis();
     }
-    else if (strcmp(type, "data") == 0 || !doc["cpu_use"].isNull() || !doc["fps_app"].isNull()) {
+    else if (strcmp(type, "data") == 0) {
         UI_UpdateData(doc);
         lastUpdateMillis = millis();
         dataUpdated = true;

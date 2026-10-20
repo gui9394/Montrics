@@ -21,16 +21,15 @@
 // Orientação
 // #define TFT_INVERSION_OFF // Descomente caso cores invertidas persistam
 
-// Fontes
-#define LOAD_GLCD   // Fonte padrão do Arduino
-#define LOAD_FONT2  // Fonte 16 pixel
-#define LOAD_FONT4  // Fonte 26 pixel
-#define LOAD_FONT6  // Fonte 48 pixel
-#define LOAD_FONT7  // Fonte 7 segmentos
-#define LOAD_FONT8  // Fonte 75 pixel
-#define LOAD_GFXFF  // Fontes FreeFonts
-
-#define SMOOTH_FONT
+// Fontes nativas do TFT_eSPI desativadas (o PcMon utiliza LVGL com fontes em Flash)
+// #define LOAD_GLCD
+// #define LOAD_FONT2
+// #define LOAD_FONT4
+// #define LOAD_FONT6
+// #define LOAD_FONT7
+// #define LOAD_FONT8
+// #define LOAD_GFXFF
+// #define SMOOTH_FONT
 
 // Configuração de SPI
 #define SPI_FREQUENCY  55000000 // A placa suporta SPI de alta frequência

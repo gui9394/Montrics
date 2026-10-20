@@ -97,10 +97,8 @@ class SerialDevice:
                 except Exception:
                     logger.error("Failed to parse layout file %s", p, exc_info=True)
 
-        logger.warning("No layout file found at candidates %s, falling back to basic config", candidates)
-        payload = self.config.to_dict()
-        payload["type"] = "device_config"
-        return payload
+        logger.error("No valid layout file found at candidate paths: %s", candidates)
+        return {"type": "layout_config", "widgets": []}
 
     def start(self):
         if not self.running:
