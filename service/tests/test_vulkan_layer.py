@@ -129,15 +129,6 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         finally:
             del os.environ["MONTRICS_LAYER_PORT"]
 
-    def test_legacy_env_var_port_override(self):
-        os.environ["PCMON_LAYER_PORT"] = "9998"
-        try:
-            mon = VulkanFrameMonitor()
-            self.assertEqual(mon.port, 9998)
-            mon.stop()
-        finally:
-            del os.environ["PCMON_LAYER_PORT"]
-
 
 if __name__ == "__main__":
     unittest.main()

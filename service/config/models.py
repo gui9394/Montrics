@@ -6,7 +6,7 @@ from typing import Any, Dict
 class DaemonConfig:
     gpu_id: str = ""  # PCI Bus ID (ex: "0000:03:00.0")
     device_serial_port: str = ""  # Caminho da porta serial (ex: "/dev/ttyUSB0")
-    layout_file: str = "layouts/default_320x240.yaml"
+    layout_file: str = "layouts/default_320x240/layout.yml"
 
     temp_unit: str = "C"  # "C", "°C", "F", "°F", "K"
     mem_unit: str = "GB"  # "GB", "MB"

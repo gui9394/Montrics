@@ -20,22 +20,27 @@ except ImportError:
 from config.models import DaemonConfig
 from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor
 
+try:
+    from .image_converter import process_layout_icons
+except ImportError:
+    try:
+        from device.image_converter import process_layout_icons
+    except ImportError:
+        process_layout_icons = None
+
 logger = logging.getLogger(__name__)
 MAGIC_HEADER = b"\xAA\x55"
 
 
 def encode_frame(payload_dict: dict) -> bytes:
     """Empacota um dicionário em MessagePack com cabeçalho de 4 bytes (0xAA 0x55 + length uint16)."""
-    if msgpack:
-        packed = msgpack.packb(payload_dict, use_bin_type=True)
-        length = len(packed)
-        return MAGIC_HEADER + struct.pack(">H", length) + packed
-    # Fallback para JSON line se msgpack não estiver disponível
-    return json.dumps(payload_dict).encode("utf-8") + b"\n"
+    packed = msgpack.packb(payload_dict, use_bin_type=True)
+    length = len(packed)
+    return MAGIC_HEADER + struct.pack(">H", length) + packed
 
 
 def decode_frame(ser: serial.Serial, timeout: float = 1.0) -> dict:
-    """Decodifica resposta da serial (frame MessagePack ou JSON line)."""
+    """Decodifica resposta da serial (frame MessagePack)."""
     start_time = time.time()
     while time.time() - start_time < timeout:
         b1 = ser.read(1)
@@ -51,12 +56,6 @@ def decode_frame(ser: serial.Serial, timeout: float = 1.0) -> dict:
                     payload_bytes = ser.read(length)
                     if len(payload_bytes) == length and msgpack:
                         return msgpack.unpackb(payload_bytes, raw=False)
-        elif b1 in (b"{", b"["):
-            line = b1 + ser.readline()
-            try:
-                return json.loads(line.decode("utf-8", errors="ignore").strip())
-            except Exception:
-                pass
     return {}
 
 
@@ -72,32 +71,34 @@ class SerialDevice:
         self.thread: Optional[threading.Thread] = None
 
     def get_layout_payload(self) -> Dict[str, Any]:
-        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240.yaml")
+        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240/layout.yml")
+        root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         candidates = [
             layout_path,
             os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), layout_path),
-            os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), layout_path),
+            os.path.join(root_dir, layout_path),
         ]
-        # Adiciona alternativa com extensão trocada (.yaml <-> .json)
-        alt_path = layout_path.replace(".yaml", ".json") if layout_path.endswith(".yaml") else layout_path.replace(".json", ".yaml")
-        candidates.append(alt_path)
-        candidates.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), alt_path))
 
+        resolved_file = None
         for p in candidates:
             if os.path.isfile(p):
-                try:
-                    with open(p, "r", encoding="utf-8") as f:
-                        if (p.endswith(".yaml") or p.endswith(".yml")) and yaml:
-                            data = yaml.safe_load(f)
-                        else:
-                            data = json.load(f)
-                        data["type"] = "layout_config"
-                        logger.info("Loaded dynamic layout from %s with %d widgets", p, len(data.get("widgets", [])))
-                        return data
-                except Exception:
-                    logger.error("Failed to parse layout file %s", p, exc_info=True)
+                resolved_file = os.path.abspath(p)
+                break
 
-        logger.error("No valid layout file found at candidate paths: %s", candidates)
+        if resolved_file:
+            try:
+                with open(resolved_file, "r", encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+                    data["type"] = "layout_config"
+                    layout_dir = os.path.dirname(resolved_file)
+                    if process_layout_icons:
+                        data = process_layout_icons(data, layout_dir=layout_dir)
+                    logger.info("Loaded dynamic layout from %s with %d widgets", resolved_file, len(data.get("widgets", [])))
+                    return data
+            except Exception:
+                logger.error("Failed to parse layout file %s", resolved_file, exc_info=True)
+
+        logger.error("Layout file not found at candidates: %s. Please specify direct path to layout.yml", candidates)
         return {"type": "layout_config", "widgets": []}
 
     def start(self):

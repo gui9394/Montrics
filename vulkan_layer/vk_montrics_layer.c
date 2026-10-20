@@ -101,8 +101,6 @@ static void init_network()
     target_port = DEFAULT_MONTRICS_PORT;
 
     const char *env_port = getenv("MONTRICS_LAYER_PORT");
-    if (!env_port)
-        env_port = getenv("PCMON_LAYER_PORT");
     if (env_port)
     {
         int p = atoi(env_port);

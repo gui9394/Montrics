@@ -6,6 +6,7 @@
 
 void UI_Init();
 bool UI_LoadLayout(const JsonDocument& doc);
+bool UI_RestoreLayout();
 void UI_UpdateData(const JsonDocument& doc);
 void UI_SetConnected(bool connected);
 bool UI_HasLayout();

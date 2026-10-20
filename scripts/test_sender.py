@@ -34,8 +34,19 @@ DEFAULT_BAUD = 115200
 DEFAULT_LAYOUT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     'layouts',
-    'default_320x240.yaml'
+    'default_320x240',
+    'layout.yml'
 )
+
+# Adiciona diretório do serviço ao sys.path para reutilizar utilitários
+_service_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "service")
+if _service_dir not in sys.path:
+    sys.path.insert(0, _service_dir)
+
+try:
+    from device.image_converter import process_layout_icons
+except ImportError:
+    process_layout_icons = None
 
 
 def encode_frame(payload_dict: dict) -> bytes:
@@ -47,7 +58,7 @@ def encode_frame(payload_dict: dict) -> bytes:
 
 
 def decode_frame(ser: serial.Serial, timeout: float = 1.5) -> dict:
-    """Lê da porta serial aguardando frame MessagePack ou linha JSON de resposta."""
+    """Lê da porta serial aguardando frame MessagePack de resposta."""
     start_time = time.time()
     while time.time() - start_time < timeout:
         b1 = ser.read(1)
@@ -64,13 +75,6 @@ def decode_frame(ser: serial.Serial, timeout: float = 1.5) -> dict:
                     payload_bytes = ser.read(length)
                     if len(payload_bytes) == length:
                         return msgpack.unpackb(payload_bytes, raw=False)
-        elif b1 in (b"{", b"["):
-            # Fallback para linha JSON
-            line = b1 + ser.readline()
-            try:
-                return json.loads(line.decode("utf-8", errors="ignore").strip())
-            except Exception:
-                pass
     return {}
 
 
@@ -82,15 +86,17 @@ def get_device_search_payload():
 
 
 def load_layout_payload(layout_file: str) -> dict:
-    if not os.path.exists(layout_file):
-        raise FileNotFoundError(f"Arquivo de layout não encontrado: {layout_file}")
+    if not os.path.isfile(layout_file):
+        raise FileNotFoundError(
+            f"Arquivo de layout não encontrado: '{layout_file}'. "
+            "Informe o caminho direto para o arquivo layout.yml (ex: --layout layouts/default_320x240/layout.yml)"
+        )
     with open(layout_file, 'r', encoding='utf-8') as f:
-        if layout_file.endswith(".yaml") or layout_file.endswith(".yml"):
-            data = yaml.safe_load(f)
-        else:
-            data = json.load(f)
+        data = yaml.safe_load(f)
     if "type" not in data:
         data["type"] = "layout_config"
+    if process_layout_icons:
+        data = process_layout_icons(data, layout_dir=os.path.dirname(os.path.abspath(layout_file)))
     return data
 
 
@@ -144,7 +150,7 @@ def main():
     parser = argparse.ArgumentParser(description="Montrics MessagePack & YAML Dynamic Layout Sender")
     parser.add_argument("--port", "-p", default=DEFAULT_PORT, help="Porta serial (padrão: /dev/ttyUSB0)")
     parser.add_argument("--baud", "-b", type=int, default=DEFAULT_BAUD, help="Baud rate (padrão: 115200)")
-    parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout (YAML ou JSON)")
+    parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout (YAML)")
     args = parser.parse_args()
 
     print(f"Tentando conectar na porta {args.port} a {args.baud} bps...")

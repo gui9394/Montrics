@@ -25,4 +25,4 @@ install-system: all
 	@echo "Layers (32 e 64 bits) instaladas em nível de sistema em $(SYSTEM_INSTALL_DIR) com sucesso!"
 
 clean:
-	rm -f montrics_telemetry.so montrics_telemetry_32.so pcmon_telemetry.so pcmon_telemetry_32.so pcmon_telemetry_layer.so pcmon_telemetry_layer_32.so libVkLayer_pcmon.so libVkLayer_pcmon32.so libVkLayer_montrics.so libVkLayer_montrics32.so
+	rm -f montrics_telemetry.so montrics_telemetry_32.so libVkLayer_montrics.so libVkLayer_montrics32.so

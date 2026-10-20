@@ -10,8 +10,8 @@ widgets:
   # 1. BLOCO CPU (Linha 1: Y=12px .. 50px)
   # =========================================================================
   - id: cpu_icon
-    type: icon
-    src: cpu
+    type: image
+    src: "assets/cpu.png"
     color: "#ED1C24"
     x: 12
     y: 11
@@ -35,7 +35,7 @@ widgets:
   # CPU Uso (%)
   - id: cpu_use_val
     type: label
-    bind: cpu_use
+    value: cpu_use
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -55,7 +55,7 @@ widgets:
   # CPU Temperatura (°C)
   - id: cpu_temp_val
     type: label
-    bind: cpu_temp
+    value: cpu_temp
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -75,7 +75,7 @@ widgets:
   # CPU Clock (MHz)
   - id: cpu_clock_val
     type: label
-    bind: cpu_clock
+    value: cpu_clock
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -95,7 +95,7 @@ widgets:
   # CPU RAM (GB)
   - id: ram_use_val
     type: label
-    bind: ram_use
+    value: ram_use
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -116,8 +116,8 @@ widgets:
   # 2. BLOCO GPU (Linha 2: Y=62px .. 100px)
   # =========================================================================
   - id: gpu_icon
-    type: icon
-    src: gpu
+    type: image
+    src: "assets/gpu.png"
     color: "#ED1C24"
     x: 12
     y: 61
@@ -141,7 +141,7 @@ widgets:
   # GPU Uso (%)
   - id: gpu_use_val
     type: label
-    bind: gpu_use
+    value: gpu_use
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -161,7 +161,7 @@ widgets:
   # GPU Temperatura (°C)
   - id: gpu_temp_val
     type: label
-    bind: gpu_temp
+    value: gpu_temp
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -181,7 +181,7 @@ widgets:
   # GPU Clock (MHz)
   - id: gpu_clock_val
     type: label
-    bind: gpu_clock
+    value: gpu_clock
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -201,7 +201,7 @@ widgets:
   # GPU VRAM (GB)
   - id: vram_use_val
     type: label
-    bind: vram_use
+    value: vram_use
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -222,8 +222,8 @@ widgets:
   # 3. BLOCO FRAMERATE / GRÁFICO (Linha 3: Y=112px .. 228px)
   # =========================================================================
   - id: fps_icon
-    type: icon
-    src: framerate
+    type: image
+    src: "assets/framerate.png"
     color: "#ED1C24"
     x: 12
     y: 111
@@ -246,14 +246,16 @@ widgets:
     points: 30
     auto_scale: true
     series:
-      - bind: fps_app
+      - value: fps_app
         color: "#FFFFFF"
-      - bind: fps_app_min
+      - value: fps_app_min
         color: "#969797"
-      - bind: fps_out
+      - value: fps_out
         color: "#ED1C24"
-      - bind: fps_out_min
+        condition: "fg_active"
+      - value: fps_out_min
         color: "#FF868A"
+        condition: "fg_active"
 
   # Linha 1: FPS Out (Saída / com FG)
   - id: dot_fps_out
@@ -264,16 +266,18 @@ widgets:
     h: 6
     x: 236
     y: 139
+    condition: "fg_active"
 
   - id: val_fps_out
     type: label
-    bind: fps_out
+    value: fps_out
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
     x: -42
     y: 134
+    condition: "fg_active"
 
   - id: unit_fps_out
     type: label
@@ -283,6 +287,7 @@ widgets:
     align: top_left
     x: 282
     y: 137
+    condition: "fg_active"
 
   # Linha 2: FPS Out Min (1% Low Saída)
   - id: dot_fps_out_min
@@ -293,16 +298,18 @@ widgets:
     h: 6
     x: 236
     y: 161
+    condition: "fg_active"
 
   - id: val_fps_out_min
     type: label
-    bind: fps_out_min
+    value: fps_out_min
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
     x: -42
     y: 156
+    condition: "fg_active"
 
   - id: unit_fps_out_min
     type: label
@@ -312,6 +319,7 @@ widgets:
     align: top_left
     x: 282
     y: 159
+    condition: "fg_active"
 
   # Linha 3: FPS App (Renderizado pela Engine)
   - id: dot_fps_app
@@ -325,7 +333,7 @@ widgets:
 
   - id: val_fps_app
     type: label
-    bind: fps_app
+    value: fps_app
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right
@@ -354,7 +362,7 @@ widgets:
 
   - id: val_fps_app_min
     type: label
-    bind: fps_app_min
+    value: fps_app_min
     font: montserrat_16
     color: "#FFFFFF"
     align: top_right

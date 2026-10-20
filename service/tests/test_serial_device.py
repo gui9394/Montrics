@@ -15,7 +15,7 @@ from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, Hardwar
 def test_serial_device_yaml_layout_loading():
     mock_provider = MagicMock(spec=HardwareMonitor)
     config = DaemonConfig()
-    config.layout_file = "layouts/default_320x240.yaml"
+    config.layout_file = "layouts/default_320x240/layout.yml"
     dev = SerialDevice(mock_provider, config)
 
     layout = dev.get_layout_payload()

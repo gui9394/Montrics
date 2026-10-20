@@ -6,11 +6,25 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Ícones nativos declarados
-LV_IMG_DECLARE(cpu);
-LV_IMG_DECLARE(gpu);
-LV_IMG_DECLARE(framerate);
-LV_IMG_DECLARE(frametime);
+// Ícone oficial da tela inicial
+LV_IMG_DECLARE(montrics_large);
+
+enum ExprOp {
+    OP_DIRECT_VALUE, // Consome valor original da chave
+    OP_TRUTHY,       // Verdadeiro se != 0 ou true
+    OP_NOT,          // "!key" (verdadeiro se == 0 ou false)
+    OP_GT,           // "key > val"
+    OP_LT,           // "key < val"
+    OP_GTE,          // "key >= val"
+    OP_LTE           // "key <= val"
+};
+
+struct DynamicExpr {
+    String key;
+    ExprOp op = OP_DIRECT_VALUE;
+    float threshold = 0.0f;
+    bool is_logical = false;
+};
 
 enum WidgetType {
     WIDGET_LABEL = 1,
@@ -20,12 +34,20 @@ enum WidgetType {
 };
 
 struct DynamicBinding {
-    String bind_key;
+    DynamicExpr expr;
     WidgetType type;
     lv_obj_t* obj;
     String format;
     lv_chart_series_t* series;
     int chart_index;
+};
+
+struct VisibilityBinding {
+    DynamicExpr condition;
+    lv_obj_t* obj;             // Widget lv_obj_t* (ou nullptr se for série)
+    lv_chart_series_t* series; // Série (ou nullptr se for widget)
+    lv_obj_t* chart_obj;       // Chart dono da série
+    bool current_hidden;       // Estado atual de ocultação no LVGL
 };
 
 struct ChartScaleTracker {
@@ -38,8 +60,32 @@ struct ChartScaleTracker {
 };
 
 static std::vector<DynamicBinding> g_bindings;
+static std::vector<VisibilityBinding> g_visibility_bindings;
 static std::vector<ChartScaleTracker> g_charts;
 static bool g_has_layout = false;
+static JsonDocument g_cached_layout;
+static bool g_has_cached_layout = false;
+
+struct DynamicIcon {
+    lv_img_dsc_t* dsc;
+    uint8_t* data;
+};
+
+static std::vector<DynamicIcon> g_dynamic_icons;
+
+static void UI_CleanDynamicIcons() {
+    for (auto& item : g_dynamic_icons) {
+        if (item.data) {
+            free(item.data);
+            item.data = nullptr;
+        }
+        if (item.dsc) {
+            free(item.dsc);
+            item.dsc = nullptr;
+        }
+    }
+    g_dynamic_icons.clear();
+}
 
 // Busca de fontes compiladas (Opção B)
 const lv_font_t* UI_GetFontByName(const char* font_name) {
@@ -79,33 +125,7 @@ const lv_font_t* UI_GetFontByName(const char* font_name) {
     if (strcmp(font_name, "unscii_16") == 0) return &lv_font_unscii_16;
     #endif
 
-    // Suporte numérico simples como fallback
-    int sz = atoi(font_name);
-    if (sz == 10) return &lv_font_montserrat_10;
-    if (sz == 12) return &lv_font_montserrat_12;
-    if (sz == 14) return &lv_font_montserrat_14;
-    if (sz == 16) return &lv_font_montserrat_16;
-    if (sz == 18) return &lv_font_montserrat_18;
-    #if LV_FONT_MONTSERRAT_20
-    if (sz == 20) return &lv_font_montserrat_20;
-    #endif
-    if (sz == 24) return &lv_font_montserrat_24;
-    #if LV_FONT_MONTSERRAT_28
-    if (sz == 28) return &lv_font_montserrat_28;
-    #endif
-    if (sz == 32) return &lv_font_montserrat_32;
-
     return &lv_font_montserrat_14;
-}
-
-// Busca de ícones pré-compilados
-static const lv_img_dsc_t* UI_GetIconByName(const char* icon_name) {
-    if (!icon_name) return nullptr;
-    if (strcasecmp(icon_name, "cpu") == 0) return &cpu;
-    if (strcasecmp(icon_name, "gpu") == 0) return &gpu;
-    if (strcasecmp(icon_name, "framerate") == 0 || strcasecmp(icon_name, "fps") == 0) return &framerate;
-    if (strcasecmp(icon_name, "frametime") == 0 || strcasecmp(icon_name, "ft") == 0) return &frametime;
-    return nullptr;
 }
 
 static lv_color_t parse_hex_color(const char* hex_str, lv_color_t default_color = lv_color_white()) {
@@ -139,41 +159,187 @@ static lv_text_align_t parse_text_align(const char* align_str, lv_text_align_t d
     return default_align;
 }
 
+static uint8_t parse_color_format(const char* cf_str) {
+    if (!cf_str) return LV_IMG_CF_ALPHA_8BIT;
+    if (strcasecmp(cf_str, "alpha_1bit") == 0 || strcasecmp(cf_str, "1bit") == 0 || strcasecmp(cf_str, "alpha1") == 0) {
+        return LV_IMG_CF_ALPHA_1BIT;
+    }
+    if (strcasecmp(cf_str, "alpha_8bit") == 0 || strcasecmp(cf_str, "8bit") == 0 || strcasecmp(cf_str, "alpha8") == 0 || strcasecmp(cf_str, "alpha") == 0) {
+        return LV_IMG_CF_ALPHA_8BIT;
+    }
+    if (strcasecmp(cf_str, "true_color_alpha") == 0 || strcasecmp(cf_str, "rgba") == 0 || strcasecmp(cf_str, "rgb565a8") == 0 || strcasecmp(cf_str, "rgba5658") == 0) {
+        return LV_IMG_CF_TRUE_COLOR_ALPHA;
+    }
+    if (strcasecmp(cf_str, "true_color") == 0 || strcasecmp(cf_str, "rgb565") == 0 || strcasecmp(cf_str, "rgb") == 0) {
+        return LV_IMG_CF_TRUE_COLOR;
+    }
+    return LV_IMG_CF_ALPHA_8BIT;
+}
+
+static DynamicExpr parse_expression(const char* expr_str, bool default_is_condition) {
+    DynamicExpr expr;
+    if (!expr_str || strlen(expr_str) == 0) return expr;
+
+    String s = String(expr_str);
+    s.trim();
+
+    // 1. Negação: !key
+    if (s.startsWith("!")) {
+        expr.op = OP_NOT;
+        expr.key = s.substring(1);
+        expr.key.trim();
+        expr.is_logical = true;
+        return expr;
+    }
+
+    // 2. Comparações >= e <=
+    int gte_idx = s.indexOf(">=");
+    if (gte_idx >= 0) {
+        expr.op = OP_GTE;
+        expr.key = s.substring(0, gte_idx);
+        expr.key.trim();
+        String thresh_str = s.substring(gte_idx + 2);
+        thresh_str.trim();
+        expr.threshold = thresh_str.toFloat();
+        expr.is_logical = true;
+        return expr;
+    }
+
+    int lte_idx = s.indexOf("<=");
+    if (lte_idx >= 0) {
+        expr.op = OP_LTE;
+        expr.key = s.substring(0, lte_idx);
+        expr.key.trim();
+        String thresh_str = s.substring(lte_idx + 2);
+        thresh_str.trim();
+        expr.threshold = thresh_str.toFloat();
+        expr.is_logical = true;
+        return expr;
+    }
+
+    // 3. Comparações > e <
+    int gt_idx = s.indexOf('>');
+    if (gt_idx >= 0) {
+        expr.op = OP_GT;
+        expr.key = s.substring(0, gt_idx);
+        expr.key.trim();
+        String thresh_str = s.substring(gt_idx + 1);
+        thresh_str.trim();
+        expr.threshold = thresh_str.toFloat();
+        expr.is_logical = true;
+        return expr;
+    }
+
+    int lt_idx = s.indexOf('<');
+    if (lt_idx >= 0) {
+        expr.op = OP_LT;
+        expr.key = s.substring(0, lt_idx);
+        expr.key.trim();
+        String thresh_str = s.substring(lt_idx + 1);
+        thresh_str.trim();
+        expr.threshold = thresh_str.toFloat();
+        expr.is_logical = true;
+        return expr;
+    }
+
+    // 4. Sem operadores lógicos explícitos
+    expr.key = s;
+    if (default_is_condition) {
+        expr.op = OP_TRUTHY;
+        expr.is_logical = true;
+    } else {
+        expr.op = OP_DIRECT_VALUE;
+        expr.is_logical = false;
+    }
+    return expr;
+}
+
+static bool evaluate_bool(const DynamicExpr& expr, const JsonDocument& doc) {
+    if (doc[expr.key].isNull()) return true;
+
+    JsonVariantConst val = doc[expr.key];
+
+    if (val.is<bool>()) {
+        bool b = val.as<bool>();
+        switch (expr.op) {
+            case OP_NOT: return !b;
+            case OP_TRUTHY:
+            case OP_DIRECT_VALUE: return b;
+            case OP_GT: return (b ? 1.0f : 0.0f) > expr.threshold;
+            case OP_LT: return (b ? 1.0f : 0.0f) < expr.threshold;
+            case OP_GTE: return (b ? 1.0f : 0.0f) >= expr.threshold;
+            case OP_LTE: return (b ? 1.0f : 0.0f) <= expr.threshold;
+            default: return b;
+        }
+    }
+
+    float num_val = val.as<float>();
+    switch (expr.op) {
+        case OP_TRUTHY: return num_val != 0.0f;
+        case OP_NOT: return num_val == 0.0f;
+        case OP_GT: return num_val > expr.threshold;
+        case OP_LT: return num_val < expr.threshold;
+        case OP_GTE: return num_val >= expr.threshold;
+        case OP_LTE: return num_val <= expr.threshold;
+        case OP_DIRECT_VALUE: return num_val != 0.0f;
+        default: return true;
+    }
+}
+
+static void register_widget_condition(lv_obj_t* obj, const JsonObjectConst& w) {
+    if (!w["condition"].isNull()) {
+        const char* cond_str = w["condition"].as<const char*>();
+        DynamicExpr cond = parse_expression(cond_str, true);
+        if (cond.key.length() > 0) {
+            VisibilityBinding vb;
+            vb.condition = cond;
+            vb.obj = obj;
+            vb.series = nullptr;
+            vb.chart_obj = nullptr;
+            vb.current_hidden = false;
+            g_visibility_bindings.push_back(vb);
+        }
+    }
+}
+
 void UI_Init() {
+    UI_CleanDynamicIcons();
+
     lv_obj_t* scr = lv_scr_act();
     lv_obj_clean(scr);
     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 
-    // Ícone representativo no topo
+    // Ícone oficial Montrics Telemetry Wave (84x84) Suave em Branco
     lv_obj_t* icon = lv_img_create(scr);
-    lv_img_set_src(icon, &cpu);
-    lv_obj_set_style_img_recolor(icon, lv_color_hex(0x00E5FF), 0); // Ciano
+    lv_img_set_src(icon, &montrics_large);
+    lv_obj_set_style_img_recolor(icon, lv_color_white(), 0); // Branco
     lv_obj_set_style_img_recolor_opa(icon, LV_OPA_COVER, 0);
-    lv_obj_align(icon, LV_ALIGN_CENTER, 0, -45);
+    lv_obj_align(icon, LV_ALIGN_CENTER, 0, -24);
 
-    // Título Principal
+    // Título Principal "Montrics"
     lv_obj_t* title = lv_label_create(scr);
     lv_label_set_text(title, "Montrics");
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_obj_align(title, LV_ALIGN_CENTER, 0, -12);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, 30);
 
-    // Mensagem de Status em Destaque
-    lv_obj_t* status = lv_label_create(scr);
-    lv_label_set_text(status, "Aguardando conexao...");
-    lv_obj_set_style_text_font(status, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(status, lv_color_hex(0x00E676), 0); // Verde suave
-    lv_obj_align(status, LV_ALIGN_CENTER, 0, 18);
+    // Rodapé Esquerdo: "ESP32-2432S028"
+    lv_obj_t* foot_left = lv_label_create(scr);
+    lv_label_set_text(foot_left, "ESP32-2432S028");
+    lv_obj_set_style_text_font(foot_left, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(foot_left, lv_color_hex(0x555C68), 0);
+    lv_obj_align(foot_left, LV_ALIGN_BOTTOM_LEFT, 16, -10);
 
-    // Informações da Porta Serial / Protocolo
-    lv_obj_t* info = lv_label_create(scr);
-    lv_label_set_text(info, "Serial: 115200 bps | Protocol v2.1");
-    lv_obj_set_style_text_font(info, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(info, lv_palette_main(LV_PALETTE_GREY), 0);
-    lv_obj_align(info, LV_ALIGN_CENTER, 0, 44);
+    // Rodapé Direito: "115200 bps"
+    lv_obj_t* foot_right = lv_label_create(scr);
+    lv_label_set_text(foot_right, "115200 bps");
+    lv_obj_set_style_text_font(foot_right, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(foot_right, lv_color_hex(0x555C68), 0);
+    lv_obj_align(foot_right, LV_ALIGN_BOTTOM_RIGHT, -16, -10);
 
     g_bindings.clear();
+    g_visibility_bindings.clear();
     g_charts.clear();
     g_has_layout = false;
 
@@ -187,23 +353,33 @@ bool UI_HasLayout() {
 
 void UI_SetConnected(bool connected) {
     if (!connected) {
-        if (!g_has_layout) {
-            // Mantém aceso na tela de espera inicial
-            DisplayHAL_SetBacklight(true);
-        } else {
-            // Desliga backlight após desconexão para economia e evitar burn-in
-            DisplayHAL_SetBacklight(false);
-        }
+        // Ao perder conexão/parar de receber dados, volta a exibir a tela de espera
+        UI_Init();
     } else {
         DisplayHAL_SetBacklight(true);
     }
 }
 
+bool UI_RestoreLayout() {
+    if (g_has_cached_layout) {
+        return UI_LoadLayout(g_cached_layout);
+    }
+    return false;
+}
+
 bool UI_LoadLayout(const JsonDocument& doc) {
+    if (&doc != &g_cached_layout) {
+        g_cached_layout = doc;
+        g_has_cached_layout = true;
+    }
+
+    UI_CleanDynamicIcons();
+
     lv_obj_t* scr = lv_scr_act();
     lv_obj_clean(scr);
 
     g_bindings.clear();
+    g_visibility_bindings.clear();
     g_charts.clear();
 
     const char* bg = doc["screen"]["bg_color"] | doc["bg_color"] | "#000000";
@@ -244,9 +420,11 @@ bool UI_LoadLayout(const JsonDocument& doc) {
 
             lv_obj_align(lbl, align, x, y);
 
-            if (!w["bind"].isNull()) {
+            register_widget_condition(lbl, w);
+
+            if (!w["value"].isNull()) {
                 DynamicBinding bind;
-                bind.bind_key = w["bind"].as<String>();
+                bind.expr = parse_expression(w["value"].as<const char*>(), false);
                 bind.type = WIDGET_LABEL;
                 bind.obj = lbl;
                 bind.format = w["format"] | "";
@@ -255,19 +433,66 @@ bool UI_LoadLayout(const JsonDocument& doc) {
                 g_bindings.push_back(bind);
             }
         }
-        else if (strcasecmp(type_str, "icon") == 0 || strcasecmp(type_str, "img") == 0) {
+        else if (strcasecmp(type_str, "image") == 0) {
             lv_obj_t* img = lv_img_create(scr);
-            const char* src_name = w["src"] | "";
-            const lv_img_dsc_t* icon_dsc = UI_GetIconByName(src_name);
+            const lv_img_dsc_t* icon_dsc = nullptr;
+
+            // 1. Dados dinâmicos binários enviados pelo host (Opção 1)
+            if (w["data"].is<ArduinoJson::MsgPackBinary>()) {
+                ArduinoJson::MsgPackBinary bin = w["data"].as<ArduinoJson::MsgPackBinary>();
+                if (bin.data() && bin.size() > 0) {
+                    int w_px = w["w"] | w["width"] | 0;
+                    int h_px = w["h"] | w["height"] | 0;
+
+                    uint8_t cf = LV_IMG_CF_ALPHA_8BIT;
+                    if (w["cf"].is<int>()) {
+                        cf = (uint8_t)w["cf"].as<int>();
+                    } else if (w["cf"].is<const char*>()) {
+                        cf = parse_color_format(w["cf"].as<const char*>());
+                    }
+
+                    if (w_px > 0 && h_px > 0) {
+                        uint8_t* pixel_buf = (uint8_t*)malloc(bin.size());
+                        if (pixel_buf) {
+                            memcpy(pixel_buf, bin.data(), bin.size());
+                            lv_img_dsc_t* dsc = (lv_img_dsc_t*)malloc(sizeof(lv_img_dsc_t));
+                            if (dsc) {
+                                memset(dsc, 0, sizeof(lv_img_dsc_t));
+                                dsc->header.cf = cf;
+                                dsc->header.always_zero = 0;
+                                dsc->header.reserved = 0;
+                                dsc->header.w = (uint32_t)w_px;
+                                dsc->header.h = (uint32_t)h_px;
+                                dsc->data_size = (uint32_t)bin.size();
+                                dsc->data = pixel_buf;
+
+                                icon_dsc = dsc;
+                                g_dynamic_icons.push_back({dsc, pixel_buf});
+                            } else {
+                                free(pixel_buf);
+                            }
+                        }
+                    }
+                }
+            }
+
             if (icon_dsc) {
                 lv_img_set_src(img, icon_dsc);
             }
+
             if (!w["color"].isNull()) {
                 lv_color_t c = parse_hex_color(w["color"].as<const char*>());
                 lv_obj_set_style_img_recolor(img, c, 0);
                 lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, 0);
+            } else if (icon_dsc && (icon_dsc->header.cf == LV_IMG_CF_ALPHA_1BIT || icon_dsc->header.cf == LV_IMG_CF_ALPHA_8BIT)) {
+                // Máscaras alfa sem cor definida: padrão branco para exibição
+                lv_obj_set_style_img_recolor(img, lv_color_white(), 0);
+                lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, 0);
             }
+
             lv_obj_align(img, align, x, y);
+
+            register_widget_condition(img, w);
         }
         else if (strcasecmp(type_str, "chart") == 0) {
             lv_obj_t* chart = lv_chart_create(scr);
@@ -306,6 +531,8 @@ bool UI_LoadLayout(const JsonDocument& doc) {
             int chart_idx = (int)g_charts.size();
             g_charts.push_back(ct);
 
+            register_widget_condition(chart, w);
+
             if (!w["series"].isNull()) {
                 JsonArrayConst series_arr = w["series"].as<JsonArrayConst>();
                 for (JsonObjectConst s : series_arr) {
@@ -313,9 +540,25 @@ bool UI_LoadLayout(const JsonDocument& doc) {
                     lv_color_t s_color = parse_hex_color(s_color_str, lv_color_hex(0x00E676));
                     lv_chart_series_t* ser = lv_chart_add_series(chart, s_color, LV_CHART_AXIS_PRIMARY_Y);
 
-                    if (!s["bind"].isNull()) {
+                    // condition da série
+                    if (!s["condition"].isNull()) {
+                        const char* s_cond_str = s["condition"].as<const char*>();
+                        DynamicExpr s_cond = parse_expression(s_cond_str, true);
+                        if (s_cond.key.length() > 0) {
+                            VisibilityBinding vb;
+                            vb.condition = s_cond;
+                            vb.obj = nullptr;
+                            vb.series = ser;
+                            vb.chart_obj = chart;
+                            vb.current_hidden = false;
+                            g_visibility_bindings.push_back(vb);
+                        }
+                    }
+
+                    // value da série
+                    if (!s["value"].isNull()) {
                         DynamicBinding bind;
-                        bind.bind_key = s["bind"].as<String>();
+                        bind.expr = parse_expression(s["value"].as<const char*>(), false);
                         bind.type = WIDGET_CHART_SERIES;
                         bind.obj = chart;
                         bind.format = "";
@@ -346,9 +589,11 @@ bool UI_LoadLayout(const JsonDocument& doc) {
 
             lv_obj_align(box, align, x, y);
 
-            if (!w["bind"].isNull()) {
+            register_widget_condition(box, w);
+
+            if (!w["value"].isNull()) {
                 DynamicBinding bind;
-                bind.bind_key = w["bind"].as<String>();
+                bind.expr = parse_expression(w["value"].as<const char*>(), false);
                 bind.type = WIDGET_BOOLEAN_BOX;
                 bind.obj = box;
                 bind.format = "";
@@ -376,9 +621,11 @@ bool UI_LoadLayout(const JsonDocument& doc) {
 
             lv_obj_align(bar, align, x, y);
 
-            if (!w["bind"].isNull()) {
+            register_widget_condition(bar, w);
+
+            if (!w["value"].isNull()) {
                 DynamicBinding bind;
-                bind.bind_key = w["bind"].as<String>();
+                bind.expr = parse_expression(w["value"].as<const char*>(), false);
                 bind.type = WIDGET_BAR;
                 bind.obj = bar;
                 bind.format = "";
@@ -392,6 +639,35 @@ bool UI_LoadLayout(const JsonDocument& doc) {
     g_has_layout = true;
     DisplayHAL_SetBacklight(true);
     return true;
+}
+
+static void format_label_bool(bool b, const String& format, char* out, size_t max_len) {
+    const char* val_str = b ? "ON" : "OFF";
+
+    if (format.length() == 0) {
+        snprintf(out, max_len, "%s", val_str);
+        return;
+    }
+
+    int val_idx = format.indexOf("{val}");
+    if (val_idx >= 0) {
+        String res = format;
+        res.replace("{val}", val_str);
+        snprintf(out, max_len, "%s", res.c_str());
+        return;
+    }
+
+    if (format.indexOf("%d") >= 0 || format.indexOf("%i") >= 0) {
+        snprintf(out, max_len, format.c_str(), b ? 1 : 0);
+        return;
+    }
+
+    if (format.indexOf("%s") >= 0) {
+        snprintf(out, max_len, format.c_str(), val_str);
+        return;
+    }
+
+    snprintf(out, max_len, "%s", val_str);
 }
 
 static void format_label_value(const JsonVariantConst& v, const String& format, char* out, size_t max_len) {
@@ -451,21 +727,55 @@ void UI_UpdateData(const JsonDocument& doc) {
 
     DisplayHAL_SetBacklight(true);
 
-    for (const auto& bind : g_bindings) {
-        if (doc[bind.bind_key].isNull()) continue;
+    // 1. Atualiza visibilidade com base em condition
+    for (auto& vb : g_visibility_bindings) {
+        if (doc[vb.condition.key].isNull()) continue;
 
-        JsonVariantConst val = doc[bind.bind_key];
+        bool is_visible = evaluate_bool(vb.condition, doc);
+        bool should_hide = !is_visible;
+
+        if (should_hide != vb.current_hidden) {
+            vb.current_hidden = should_hide;
+            if (vb.series != nullptr && vb.chart_obj != nullptr) {
+                lv_chart_hide_series(vb.chart_obj, vb.series, should_hide);
+            } else if (vb.obj != nullptr) {
+                if (should_hide) {
+                    lv_obj_add_flag(vb.obj, LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    lv_obj_clear_flag(vb.obj, LV_OBJ_FLAG_HIDDEN);
+                }
+            }
+        }
+    }
+
+    // 2. Atualiza valores dos widgets com base em value
+    for (const auto& bind : g_bindings) {
+        if (doc[bind.expr.key].isNull()) continue;
+
+        JsonVariantConst val = doc[bind.expr.key];
 
         if (bind.type == WIDGET_LABEL) {
             char text_buffer[64];
-            format_label_value(val, bind.format, text_buffer, sizeof(text_buffer));
+            if (bind.expr.is_logical) {
+                bool b = evaluate_bool(bind.expr, doc);
+                format_label_bool(b, bind.format, text_buffer, sizeof(text_buffer));
+            } else {
+                format_label_value(val, bind.format, text_buffer, sizeof(text_buffer));
+            }
             lv_label_set_text(bind.obj, text_buffer);
         }
         else if (bind.type == WIDGET_CHART_SERIES && bind.series != nullptr) {
-            int num_val = val.as<int>();
+            int num_val = 0;
+            if (bind.expr.is_logical) {
+                num_val = evaluate_bool(bind.expr, doc) ? 1 : 0;
+            } else {
+                num_val = val.as<int>();
+            }
             lv_chart_set_next_value(bind.obj, bind.series, num_val);
 
-            if (bind.chart_index >= 0 && bind.chart_index < (int)g_charts.size()) {
+            bool series_hidden = (bind.series->hidden != 0);
+
+            if (!series_hidden && bind.chart_index >= 0 && bind.chart_index < (int)g_charts.size()) {
                 ChartScaleTracker& ct = g_charts[bind.chart_index];
                 if (ct.auto_scale) {
                     if (num_val > 0) {
@@ -486,11 +796,21 @@ void UI_UpdateData(const JsonDocument& doc) {
             }
         }
         else if (bind.type == WIDGET_BAR) {
-            int num_val = val.as<int>();
+            int num_val = 0;
+            if (bind.expr.is_logical) {
+                num_val = evaluate_bool(bind.expr, doc) ? 100 : 0;
+            } else {
+                num_val = val.as<int>();
+            }
             lv_bar_set_value(bind.obj, num_val, LV_ANIM_OFF);
         }
         else if (bind.type == WIDGET_BOOLEAN_BOX) {
-            bool is_active = val.as<bool>();
+            bool is_active = false;
+            if (bind.expr.is_logical) {
+                is_active = evaluate_bool(bind.expr, doc);
+            } else {
+                is_active = val.as<bool>();
+            }
             lv_obj_set_style_bg_opa(bind.obj, is_active ? LV_OPA_COVER : LV_OPA_20, 0);
         }
     }

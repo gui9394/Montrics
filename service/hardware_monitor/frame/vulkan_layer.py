@@ -34,7 +34,7 @@ class VulkanFrameMonitor(FrameMonitor):
         if port is not None:
             self.port = port
         else:
-            env_p = os.environ.get("MONTRICS_LAYER_PORT") or os.environ.get("PCMON_LAYER_PORT")
+            env_p = os.environ.get("MONTRICS_LAYER_PORT")
             self.port = int(env_p) if env_p and env_p.isdigit() else DEFAULT_VULKAN_PORT
 
         self._running = True
