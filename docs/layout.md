@@ -1,0 +1,373 @@
+# Especificação e Regras de Layout do Montrics
+
+O **Montrics** possui um motor de layout declarativo e dinâmico (*Dynamic Layout Engine*). Isso significa que as telas do display externo são definidas inteiramente em arquivos **YAML** (`layout.yml`), eliminando a necessidade de alterar código C++ ou recompilar o firmware no ESP32 para modificar elementos gráficos, alinhamentos, paleta de cores ou métricas exibidas.
+
+---
+
+## 1. Visão Geral e Pipeline de Execução
+
+O ciclo de vida do layout funciona em 4 etapas principais:
+
+```mermaid
+flowchart LR
+    A["layout.yml + Assets<br/>(layouts/default_320x240)"] --> B["PC Host Service<br/>(Image Converter & YAML Parser)"]
+    B --> C["MessagePack Payload<br/>(Serial 115200 bps)"]
+    C --> D["Firmware ESP32<br/>(Dynamic UI LVGL 8)"]
+```
+
+1. **Definição Declarativa:** O layout é estruturado em YAML contendo as configurações de tela e a lista de `widgets`.
+2. **Processamento de Assets no PC Host:** O serviço em Python (`service/device/image_converter.py`) intercepta o layout, lê os ícones referenciados em `src`, converte-os automaticamente em buffers binários nativos do LVGL 8 (formatos Alpha 8-bit, Alpha 1-bit, RGB565 ou RGBA) e embute os dados binários no próprio payload.
+3. **Transmissão Binária via MessagePack:** O layout compilado é serializado em MessagePack e transmitido via porta serial usando um enquadramento binário com cabeçalho mágico (`0xAA 0x55 [uint16 length] [payload]`).
+4. **Construção Dinâmica no Firmware:** O firmware ESP32 recebe o payload, instancia os objetos no LVGL 8 (`lv_label`, `lv_img`, `lv_chart`, `lv_bar`, `lv_obj`), vincula as expressões lógicas de visibilidade (`condition`) e os vínculos de telemetria (`value`), atualizando a tela em tempo real a cada pacote de dados recebido.
+
+---
+
+## 2. Estrutura de Pastas e Localização de Layouts
+
+Um layout customizado **não precisa estar necessariamente dentro da pasta `layouts/`**. Ele pode residir em **qualquer local do sistema de arquivos** (por exemplo, em sua pasta pessoal `~/meu-layout/layout.yml`, em `/etc/montrics/layout.yml` ou em qualquer diretório do projeto).
+
+A pasta `layouts/` na raiz do repositório é utilizada para organizar os layouts padrão/nativos fornecidos com o projeto:
+
+```
+layouts/
+└── default_320x240/       # Layout nativo padrão do projeto
+    ├── layout.yml         # Arquivo de configuração e definição dos widgets
+    └── assets/            # Ícones e recursos visuais locais (PNG, WEBP, etc.)
+        ├── cpu.png
+        ├── gpu.png
+        ├── framerate.png
+        └── ...
+```
+
+Para layouts customizados em qualquer outro diretório:
+
+```
+/qualquer/caminho/do/sistema/meu_layout/
+├── layout.yml             # Arquivo apontado pelo serviço ou script
+└── assets/                # Assets opcionais locais
+    └── ...
+```
+
+> [!IMPORTANT]
+> **Resolução Automática do Diretório Base (`layout_dir`):**
+> O sistema precisa apenas do caminho (relativo ou absoluto) apontando diretamente para o arquivo `layout.yml`. A pasta onde o arquivo `layout.yml` estiver localizado torna-se automaticamente a raiz para a resolução de todos os assets relativos. Portanto, qualquer caminho informado em `src` (ex: `assets/cpu.png`) é resolvido **relativamente ao próprio arquivo `layout.yml`**, permitindo que pastas de layout sejam totalmente portáteis e compartilháveis.
+
+---
+
+## 3. Especificação do Arquivo `layout.yml`
+
+Um arquivo de layout é estruturado com o cabeçalho de tipo, configurações de tela e a lista de widgets:
+
+```yaml
+type: layout_config
+
+screen:
+  width: 320          # Largura da tela em pixels
+  height: 240         # Altura da tela em pixels
+  bg_color: "#000000" # Cor de fundo da tela em hexadecimal
+
+widgets:
+  # Lista ordenada de widgets a serem desenhados na tela
+```
+
+---
+
+## 4. Regras de Design e Grid (Padrão 320x240)
+
+O layout padrão (`default_320x240`) adota uma malha geométrica rigorosa para garantir legibilidade, simetria e alinhamento consistente dos números e unidades.
+
+### 4.1. Margens e Área Útil
+
+- **Resolução:** 320 x 240 pixels (Landscape / Horizontal).
+- **Margem Externa Simétrica:** **12px** em todas as bordas.
+  - Borda Esquerda: `X = 12px`
+  - Borda Direita: `X = 308px` (320 - 12)
+  - Borda Superior: `Y = 12px`
+  - Borda Inferior: `Y = 228px` (240 - 12)
+
+### 4.2. Divisão Espacial em Blocos Verticais
+
+A tela é organizada verticalmente em 3 blocos lógicos:
+
+| Bloco | Faixa Y | Conteúdo Principal |
+| :--- | :--- | :--- |
+| **Linha 1: CPU** | `Y = 11px .. 50px` | Ícone, Nome da CPU e métricas de Uso, Temp, Clock e RAM |
+| **Linha 2: GPU** | `Y = 61px .. 100px` | Ícone, Nome da GPU e métricas de Uso, Temp, Clock e VRAM |
+| **Linha 3: Performance & Gráfico** | `Y = 111px .. 228px` | Título Framerate, Gráfico unificado e Coluna de FPS/FG/1% Low/FT |
+
+### 4.3. Regra de Alinhamento das Métricas (CPU e GPU)
+
+Para evitar que números com diferentes quantidades de dígitos (ex: `9%` vs `100%`) causem desalinhamento visual ou sobreponham as unidades:
+
+1. **Valores Numéricos (Alinhamento à Direita):**
+   - Utilizam `align: top_right` e `text_align: right`.
+   - Utilizam deslocamentos negativos de `x` a partir da borda direita da tela (`320px`).
+   - **Coluna de Uso / Clock:** `x: -116` (o valor termina exatamente em `X = 204px`).
+   - **Coluna de Temp / RAM:** `x: -42` (o valor termina exatamente em `X = 278px`).
+2. **Unidades de Medida (Alinhamento à Esquerda):**
+   - Utilizam `align: top_left`.
+   - **Coluna de Uso / Clock (`%`, `MHz`):** Posicionada em `X = 208px`.
+   - **Coluna de Temp / RAM (`°C`, `GB`):** Posicionada em `X = 282px`.
+3. **Espaçamento Padrão de 3px:**
+   - Entre o final do valor e o início da unidade existe um espaçamento consistente de **3px** (`208 - 205 = 3px` e `282 - 279 = 3px`), garantindo que o número nunca colida com a unidade.
+
+### 4.4. Regra da Linha 3 (Gráfico e Métricas de Framerate)
+
+- **Título Framerate:** Ícone em `X = 12`, `Y = 111`; Label em `X = 38`, `Y = 112` (Montserrat 18).
+- **Gráfico de Linhas:**
+  - Posicionamento: `X = 12px`, `Y = 134px`.
+  - Dimensões: `w = 212px`, `h = 94px`.
+  - Margem para a legenda: Deixa exatamente **12px** de espaçamento antes da coluna de indicadores (212 + 12 = 224px; início das bolinhas em 236px).
+- **Coluna de Indicadores e Valores de Performance:**
+  - **Bolinhas Indicadoras (Dots):** Alinhadas na coluna fixa `X = 236px`.
+  - **Valores (FPS):** Alinhados à direita com `align: top_right`, `x: -42` (terminam em `X = 278px`).
+  - **Unidades (`FPS`, `min`, `FG`, `ms`):** Alinhadas à esquerda em `X = 282px`.
+  - **Passo Vertical (Y):** 22px entre cada métrica da legenda (`Y = 134px`, `156px`, `178px`, `200px`).
+
+---
+
+## 5. Catálogo de Widgets e Propriedades
+
+Todos os widgets suportam os seguintes campos fundamentais:
+
+| Propriedade | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `id` | `string` | Identificador descritivo e único do widget. |
+| `type` | `string` | Tipo do widget: `label`, `image`, `chart`, `dot` / `box` / `rect`, `bar`. |
+| `x`, `y` | `int` | Coordenadas cartesianas no display (pixels). |
+| `w`, `width` | `int` | Largura do widget em pixels (opcional para labels). |
+| `h`, `height` | `int` | Altura do widget em pixels (opcional para labels). |
+| `align` | `string` | Alinhamento de ancoragem: `top_left` (padrão), `top_mid`, `top_right`, `bottom_left`, `bottom_mid`, `bottom_right`, `left_mid`, `right_mid`, `center`. |
+| `condition` | `string` | Expressão lógica para visibilidade condicional. Se falsa, oculta o elemento. |
+| `value` | `string` | Chave de telemetria ou expressão lógica vinculada ao dado dinâmico. |
+
+---
+
+### 5.1. Widget `label`
+
+Exibe textos estáticos ou valores de telemetria formatados.
+
+```yaml
+- id: cpu_temp_val
+  type: label
+  value: cpu_temp
+  font: montserrat_16
+  color: "#FFFFFF"
+  align: top_right
+  text_align: right
+  x: -42
+  y: 12
+  format: "{val}"
+```
+
+**Propriedades específicas:**
+- `text`: Texto estático inicial.
+- `value`: Chave de telemetria a monitorar (ex: `cpu_temp`, `fps_out`).
+- `font`: Nome da fonte compilada no firmware. Opções disponíveis:
+  - Fontes Montserrat: `montserrat_10`, `montserrat_12`, `montserrat_14`, `montserrat_16`, `montserrat_18`, `montserrat_20`, `montserrat_24`, `montserrat_28`, `montserrat_32`.
+  - Fontes Mono/Pixel: `unscii_8`, `unscii_16`.
+- `color`: Cor do texto em código hexadecimal (ex: `"#FFFFFF"`, `"#B0BEC5"`).
+- `text_align`: Alinhamento interno do texto (`left`, `center`, `right`).
+- `format`: Formatação do valor numérico:
+  - Substituição por macro: `"{val}"`, `"{val} %"`.
+  - Estilo printf: `"%d"`, `"%.1f"`, `"%s"`.
+  - Se omitido, formata inteiros sem casas decimais e floats com 1 casa decimal.
+
+---
+
+### 5.2. Widget `image`
+
+Renderiza imagens e ícones. Se a imagem for uma máscara alfa (como ícones monocromáticos em PNG), pode ser tingida dinamicamente com a cor definida em `color`.
+
+```yaml
+- id: cpu_icon
+  type: image
+  src: "assets/cpu.png"
+  color: "#ED1C24"
+  x: 12
+  y: 11
+```
+
+**Propriedades específicas:**
+- `src`: Caminho relativo ao `layout.yml` para a imagem (PNG, WEBP, BMP, etc.).
+- `color`: Cor de tingimento (recolor) aplicada sobre o ícone.
+- `format`: Formato de conversão LVGL (opcional, padrão `auto`):
+  - `alpha_8bit`: Máscara alfa de 8 bits com suavização anti-serrilhado (ideal para ícones colorizados dinamicamente).
+  - `alpha_1bit`: Máscara binária de 1 bit (baixo consumo de memória).
+  - `true_color`: Imagem colorida RGB565 sem canal alfa.
+  - `true_color_alpha`: Imagem colorida RGB565 com canal alfa de 8 bits.
+
+---
+
+### 5.3. Widget `chart`
+
+Renderiza um gráfico de linhas para histórico temporal de métricas (FPS, Frametime, Temperatura, etc.).
+
+```yaml
+- id: fps_chart
+  type: chart
+  x: 12
+  y: 134
+  w: 212
+  h: 94
+  points: 30
+  auto_scale: true
+  y_min: 0
+  y_max: 144
+  series:
+    - value: fps_app
+      color: "#FFFFFF"
+    - value: fps_app_min
+      color: "#969797"
+    - value: fps_out
+      color: "#ED1C24"
+      condition: "fg_active"
+    - value: fps_out_min
+      color: "#FF868A"
+      condition: "fg_active"
+```
+
+**Propriedades específicas:**
+- `points`: Número de pontos no histórico horizontal (padrão: `30`).
+- `auto_scale`: Se `true`, ajusta o limite superior do eixo Y automaticamente com base nos valores máximos do histórico (arredondando para múltiplos de 20).
+- `y_min`, `y_max`: Limites inicial e máximo do eixo Y.
+- `series`: Lista de curvas desenhadas no gráfico:
+  - `value`: Chave de telemetria vinculada à série.
+  - `color`: Cor hexadecimal da linha.
+  - `condition`: Expressão lógica opcional. Se a condição for falsa, a série é oculta via `lv_chart_hide_series`.
+
+> [!TIP]
+> **Ordem das Séries no Gráfico:**
+> As séries são desenhadas na ordem em que aparecem na lista. Séries adicionadas por último sobrepõem visualmente as anteriores no traçado.
+
+---
+
+### 5.4. Widget `dot` / `box` / `rect`
+
+Elementos geométricos preenchidos, como indicadores de estado, bolinhas de legenda ou painéis de fundo.
+
+```yaml
+- id: dot_fps_out
+  type: dot
+  color: "#ED1C24"
+  radius: circle
+  w: 6
+  h: 6
+  x: 236
+  y: 139
+  condition: "fg_active"
+```
+
+**Propriedades específicas:**
+- `color` ou `bg_color`: Cor hexadecimal do elemento.
+- `radius`: Raio do canto. Use `"circle"` para círculos perfeitos ou um número inteiro em pixels.
+- `value`: Quando associado a um booleano ou expressão, altera a opacidade: 100% (coberto) quando ativo e 20% quando inativo.
+
+---
+
+### 5.5. Widget `bar`
+
+Barra de progresso horizontal útil para porcentagens (uso de CPU, uso de GPU, nível de RAM ou VRAM).
+
+```yaml
+- id: cpu_bar
+  type: bar
+  value: cpu_use
+  min: 0
+  max: 100
+  color: "#ED1C24"
+  bg_color: "#333333"
+  x: 12
+  y: 52
+  w: 296
+  h: 4
+```
+
+**Propriedades específicas:**
+- `min`: Valor mínimo da escala (padrão: `0`).
+- `max`: Valor máximo da escala (padrão: `100`).
+- `color`: Cor da barra de preenchimento (indicador).
+- `bg_color`: Cor da trilha de fundo da barra.
+- `value`: Chave numérica associada.
+
+---
+
+## 6. Sistema de Expressões e Condições Dinâmicas
+
+Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) suportam expressões lógicas interpretadas pelo motor de UI:
+
+### Operadores Suportados
+
+| Sintaxe | Exemplo | Comportamento |
+| :--- | :--- | :--- |
+| `chave` | `"fg_active"` | Verdadeiro se a chave for `true` ou número diferente de zero. |
+| `!chave` | `"!fg_active"` | Inversão lógica (verdadeiro se `false` ou `0`). |
+| `chave > valor` | `"cpu_temp > 80"` | Verdadeiro se o valor numérico for maior que o limite. |
+| `chave < valor` | `"fps_app < 30"` | Verdadeiro se o valor numérico for menor que o limite. |
+| `chave >= valor` | `"gpu_use >= 90"` | Verdadeiro se o valor numérico for maior ou igual ao limite. |
+| `chave <= valor` | `"ram_use <= 4"` | Verdadeiro se o valor numérico for menor ou igual ao limite. |
+
+### Efeito da Condição na Interface
+- **Widgets Comuns (`label`, `image`, `dot`, `bar`):** Quando a `condition` é falsa, a flag `LV_OBJ_FLAG_HIDDEN` é adicionada ao objeto, tornando-o completamente invisível sem quebrar o layout dos demais componentes.
+- **Séries de Gráfico (`series` dentro de `chart`):** Oculta a linha correspondente através de `lv_chart_hide_series`, permitindo gráficos adaptativos (por exemplo, exibindo a linha de Frame Generation apenas quando a tecnologia estiver ativa no jogo).
+
+---
+
+## 7. Chaves Padronizadas de Telemetria
+
+O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria no payload `"type": "data"`:
+
+| Chave | Tipo | Descrição | Exemplo |
+| :--- | :--- | :--- | :--- |
+| `cpu_use` | `int` | Percentual de uso global da CPU (0 a 100) | `45` |
+| `cpu_clock` | `int` | Frequência máxima/média de operação da CPU (MHz) | `4200` |
+| `cpu_temp` | `int` | Temperatura do processador (°C) | `62` |
+| `ram_use` | `float` | Memória RAM utilizada pelo sistema (GB) | `9.4` |
+| `gpu_use` | `int` | Percentual de utilização da GPU (0 a 100) | `98` |
+| `gpu_clock` | `int` | Clock atual do núcleo da GPU (MHz) | `2350` |
+| `gpu_temp` | `int` | Temperatura do chip gráfico (°C) | `58` |
+| `vram_use` | `float` | Memória de vídeo dedicada em uso (GB) | `6.2` |
+| `fps_app` | `int` | Taxa de quadros gerada pela engine da aplicação | `75` |
+| `fps_app_min` | `int` | 1% Low de FPS gerado pela aplicação | `52` |
+| `ft_app` | `float` | Tempo de quadro da engine da aplicação (ms) | `13.33` |
+| `fps_out` | `int` | Taxa de quadros final enviada ao display (com FG) | `150` |
+| `fps_out_min` | `int` | 1% Low final enviado ao display (com FG) | `104` |
+| `ft_out` | `float` | Tempo de quadro final exibido na tela (ms) | `6.67` |
+| `fg_active` | `bool` | Indica se Frame Generation (FSR 3 / DLSS 3) está ativo | `true` |
+
+---
+
+## 8. Como Criar e Testar um Novo Layout
+
+### 1. Criar a Pasta do Layout
+Você pode criar a pasta do layout onde for mais conveniente — seja dentro do diretório do projeto ou em qualquer pasta pessoal do usuário:
+```bash
+# Exemplo 1: em pasta de usuário externa
+mkdir -p ~/meu_tema/assets
+
+# Exemplo 2: dentro de layouts/ no projeto
+mkdir -p layouts/meu_layout_custom/assets
+```
+
+### 2. Escrever o `layout.yml`
+Crie o arquivo `layout.yml` configurando a tela e os widgets desejados conforme as especificações deste documento. Quaisquer imagens referenciadas em `src` (ex: `assets/icone.png`) serão resolvidas automaticamente em relação à localização desse `layout.yml`.
+
+### 3. Testar via Script de Simulação
+Utilize o script `test_sender.py` passando o caminho direto (relativo ou absoluto) para o seu `layout.yml`:
+```bash
+# Apontando para arquivo externo via caminho absoluto ou relativo
+python scripts/test_sender.py --layout ~/meu_tema/layout.yml --port /dev/ttyUSB0
+
+# Ou apontando para arquivo no repositório
+python scripts/test_sender.py --layout layouts/meu_layout_custom/layout.yml --port /dev/ttyUSB0
+```
+
+### 4. Configurar no Serviço Oficial
+Para que o serviço daemon do Montrics utilize o layout customizado, basta apontar o caminho do arquivo `layout.yml` na configuração (`layout_file` em `service/config/models.py` ou via parâmetro de configuração do serviço):
+```python
+# Caminho absoluto para layout externo:
+layout_file = "/home/usuario/meu_tema/layout.yml"
+
+# Ou caminho relativo a partir do projeto:
+layout_file = "layouts/default_320x240/layout.yml"
+```

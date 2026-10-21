@@ -1,173 +1,186 @@
-# Montrics - Monitor de Hardware
+# Montrics - Monitor de Hardware & Telemetria em Tempo Real
 
-Montrics é um projeto para exibir dados de telemetria de um PC (uso de CPU, GPU, RAM, VRAM, FPS, FPS Mínimo e FT) em displays externos através de comunicação serial rápida. O sistema é composto por um serviço rodando no PC Host que captura as métricas e envia para um firmware embarcado no display.
+O **Montrics** é um sistema completo e de alto desempenho para monitoramento de hardware de PC com exibição de telemetria em tempo real em displays externos dedicados (como a placa ESP32-2432S028, popularmente conhecida como "Cheap Yellow Display" / CYD).
 
----
-
-## Arquitetura do Sistema
-
-O projeto é dividido em duas partes principais:
-
-1. **PC Host (Serviço de Coleta):** Um aplicativo rodando no PC (Windows/Linux) responsável por varrer as portas seriais do sistema, descobrir o display Montrics via handshake, capturar os dados dos sensores de hardware e enviar os pacotes JSON pela porta USB (Serial).
-2. **Display/Firmware:** Um firmware embarcado, atualmente implementado para a placa ESP32-2432S028 ("Cheap Yellow Display"), que faz a leitura não-bloqueante da porta Serial, responde a requisições de varredura `device_search`, deserializa o JSON e desenha a interface gráfica em tempo real usando a biblioteca LVGL 8.
+O ecossistema coleta métricas de **CPU, GPU, RAM, VRAM** e dados de desempenho de jogos em microssegundos (**FPS, FPS Mínimo 1% Low, Frametime e Frame Generation**) através de uma camada Vulkan nativa, exibindo tudo em interfaces visuais modernas renderizadas via **LVGL 8**.
 
 ---
 
-## Design e Alinhamento da Interface (UI)
+## Destaques do Projeto
 
-- **Orientação:** Exclusivamente Horizontal / Landscape (320x240 pixels).
-- **Margem Externa:** Simétrica de **12px** nas bordas (Esquerda X=12, Direita X=308, Topo Y=12, Fundo Y=228).
-- **Ícones C Customizados:** Ícones nativos 1-bit Alpha em matrizes quadradas de **22x22px** (`cpu.c`, `gpu.c`, `framerate.c`, `frametime.c`) posicionados à esquerda dos títulos.
-- **Estrutura de Linhas:**
-  - **Linha 1 (CPU & GPU lado a lado):**
-    - **CPU (Lado Esquerdo, X=12px .. 154px):** Subtítulos alinhados abaixo do ícone da CPU em `X=12px`. Unidades em `X=123px`. Valores alinhados à direita terminando em `X=120px` (espaço de 3px).
-    - **GPU (Lado Direito, X=166px .. 308px):** Subtítulos alinhados abaixo do ícone da GPU em `X=166px`. Unidades em `X=277px`. Valores alinhados à direita terminando em `X=274px` (espaço de 3px).
-  - **Linha 2 (Performance & Gráfico):**
-    - **Título FPS e Ícone:** Posicionados acima do gráfico no lado esquerdo (`X=12px`, `Y=104px`).
-    - **Gráfico Unificado (Lado Esquerdo, X=12px, Y=132px):** Ocupa 216px de largura e 96px de altura, respeitando a margem externa de 12px à esquerda e deixando exatamente 12px de espaço antes da coluna de bolinhas.
-    - **Métricas de Performance (Lado Direito, X=240px .. 308px):**
-      - Valores (FPS Atual, FPS Mínimo e FT) alinhados à direita terminando em `X=274px` (offset `-46px`), com o primeiro valor alinhado perfeitamente ao topo do gráfico (`Y=132px`).
-      - Bolinhas indicadoras (legenda do gráfico) alinhadas na coluna fixa em `X=240px` (na frente/esquerda dos valores).
-      - Unidades de medida (`fps`, `↓fps`, `ms`) alinhadas à esquerda em `X=277px` (espaço de 3px).
+- **Motor de Layout Dinâmico (*Dynamic Layout Engine*):** As telas são definidas de forma declarativa em arquivos YAML (`layout.yml`). É possível alterar temas, cores, posições, fontes e métricas sem precisar alterar código C++ ou regravar o firmware do display.
+- **Suporte a Frame Generation & Métricas Vulkan:** Captura de métricas em ultra-baixa latência via *Vulkan Implicit Layer*, diferenciando FPS nativo da engine (`fps_app`) do FPS interpolado de saída (`fps_out`), além de cálculo de 1% Low e frametimes.
+- **Pipeline Automatizado de Assets Gráficos:** Conversor em Python embutido no serviço que carrega ícones locais (PNG, WEBP, etc.) e os converte dinamicamente para buffers de imagem nativos do LVGL 8 (máscaras alfa suavizadas de 8-bit com suporte a recolorização dinâmica ou imagens coloridas).
+- **Expressões Lógicas e Visibilidade Condicional:** Suporte no firmware a operadores lógicos (`!`, `>`, `<`, `>=`, `<=`) para exibir, ocultar ou modular widgets e séries de gráficos em tempo real (ex.: exibir indicadores de Frame Generation apenas quando a tecnologia estiver ativa).
+- **Comunicação Binária de Alto Desempenho:** Protocolo serial rápido e compacto serializado em **MessagePack** com enquadramento binário resiliente (`0xAA 0x55`).
+- **Flexibilidade Total de Layouts:** Layouts customizados podem residir em qualquer pasta do sistema de arquivos, bastando apontar o caminho do arquivo `layout.yml`.
 
 ---
 
-## Protocolo de Comunicação (Serial JSON)
+## Visão Geral da Arquitetura
 
-A comunicação utiliza a porta Serial a **115200 bps**.
-As mensagens são divididas em **três tipos de payloads**:
+O projeto conecta o ambiente do PC Host ao microcontrolador embarcado em um fluxo contínuo e desacoplado:
 
----
+```mermaid
+flowchart LR
+    subgraph PC_Host["PC Host (Linux / Windows)"]
+        Sensors["Sensores do Sistema<br/>(CPU, GPU, RAM)"]
+        VK["Vulkan Layer<br/>(FPS, Frametime, FG)"]
+        Service["Montrics Daemon<br/>(service)"]
+        Sensors --> Service
+        VK --> Service
+    end
 
-### 1. Payload de Descoberta (`"type": "device_search"` e `"type": "device_info"`)
+    subgraph Serial_Comm["Comunicação Serial"]
+        MsgPack["MessagePack Framing<br/>(115200 bps via USB)"]
+    end
 
-#### A. Requisição do Host PC (`"type": "device_search"`):
-Enviado pelo PC Host ao abrir e testar cada porta serial do sistema.
+    subgraph Display_Unit["Display Embarcado (ESP32)"]
+        FW["Firmware Montrics<br/>(TFT_eSPI + ArduinoJson)"]
+        UI["LVGL 8 Graphics<br/>(Dynamic UI Engine)"]
+        FW --> UI
+    end
 
-```json
-{
-  "type": "device_search",
-  "device": "Montrics"
-}
+    Service -->|0xAA 0x55 + MessagePack| MsgPack
+    MsgPack --> FW
 ```
 
-#### B. Resposta do Display (`"type": "device_info"`):
-Enviado pelo ESP32 imediatamente após receber a requisição `device_search`.
+### Componentes Principais
 
-```json
-{
-  "type": "device_info",
-  "device": "Montrics",
-  "version": "1.0.0",
-  "firmware": "ESP32-2432S028",
-  "display": "320x240",
-  "protocol_version": 1,
-  "device_config_supported": [
-    "cpu_title", "cpu_subtitle_1", "cpu_subtitle_2",
-    "gpu_title", "gpu_subtitle_1", "gpu_subtitle_2",
-    "fps_title", "ft_title",
-    "temp_unit", "mem_unit", "freq_unit", "fps_min_unit", "bg_color",
-    "cpu_title_color", "cpu_subtitle_1_color", "cpu_subtitle_2_color",
-    "cpu_vals_color", "cpu_units_color", "cpu_icon_color",
-    "gpu_title_color", "gpu_subtitle_1_color", "gpu_subtitle_2_color",
-    "gpu_vals_color", "gpu_units_color", "gpu_icon_color",
-    "fps_title_color", "fps_val_color", "fps_unit_color", "fps_chart_color", "fps_icon_color",
-    "fps_min_val_color", "fps_min_unit_color",
-    "ft_title_color", "ft_val_color", "ft_unit_color", "ft_chart_color", "ft_icon_color"
-  ],
-  "data_supported": [
-    "cpu_use", "cpu_clock", "cpu_temp", "ram_use",
-    "gpu_use", "gpu_clock", "gpu_temp", "vram_use",
-    "fps", "fps_min", "ft"
-  ]
-}
-```
+1. **Firmware Embarcado ([`firmware/ESP32-2432S028`](firmware/ESP32-2432S028)):**
+   Firmware desenvolvido em C++ com PlatformIO, TFT_eSPI e LVGL 8. Responsável por responder ao handshake de busca, instanciar dinamicamente os widgets do layout e manter o display atualizado sem bloqueios.
+2. **Serviço Host Daemon ([`service`](service)):**
+   Aplicativo em segundo plano em Python gerenciado via Poetry. Responsável pela descoberta automática da porta serial do display, coleta contínua dos sensores de hardware e envio periódico dos pacotes.
+   > [!NOTE]
+   > Os detalhes da arquitetura interna e implementação dos módulos do serviço serão disponibilizados em documentação específica dedicada.
+3. **Vulkan Layer ([`vulkan_layer`](vulkan_layer)):**
+   Camada implícita Vulkan de baixíssima sobrecarga compilada em C, capaz de interceptar jogos e aplicações 3D nativas ou via Proton/Steam para extrair métricas de apresentação e interpolação de quadros em tempo real.
+4. **Motor de Layouts ([`layouts`](layouts) e [`docs/layout.md`](docs/layout.md)):**
+   Definições em YAML e assets visuais que determinam como as informações são dispostas no display.
+5. **Scripts e Ferramentas ([`scripts`](scripts)):**
+   Utilitários de teste, simulação de telemetria e ferramentas auxiliares de conversão gráfica.
 
 ---
 
-### 2. Payload de Configuração (`"type": "device_config"`)
-Enviado no início da conexão (ou quando as configurações de hardware mudarem). Define os títulos, subtítulos, cores e unidades de medida.
+## Protocolo de Comunicação Serial
 
-```json
-{
-  "type": "device_config",
-  "cpu_title": "CPU",
-  "cpu_subtitle_1": "Intel Core",
-  "cpu_subtitle_2": "i5 11600K",
-  "gpu_title": "GPU",
-  "gpu_subtitle_1": "AMD Radeon",
-  "gpu_subtitle_2": "RX 6600XT",
-  "fps_title": "Framerate",
-  "ft_title": "Frametime",
-  "temp_unit": "C",
-  "mem_unit": "GB",
-  "freq_unit": "MHz",
-  "fps_min_unit": "↓fps",
-  "bg_color": "#000000",
-  "cpu_title_color": "#FFFFFF",
-  "cpu_subtitle_1_color": "#757575",
-  "cpu_subtitle_2_color": "#0068B5",
-  "cpu_vals_color":  "#FFFFFF",
-  "cpu_units_color": "#B0BEC5",
-  "cpu_icon_color":  "#0068B5",
-  "gpu_title_color": "#FFFFFF",
-  "gpu_subtitle_1_color": "#757575",
-  "gpu_subtitle_2_color": "#ED1C24",
-  "gpu_vals_color":  "#FFFFFF",
-  "gpu_units_color": "#B0BEC5",
-  "gpu_icon_color":  "#ED1C24",
-  "fps_title_color": "#FFFFFF",
-  "fps_chart_color": "#00E676",
-  "fps_val_color":   "#00E676",
-  "fps_unit_color":  "#B0BEC5",
-  "fps_icon_color":  "#00E676",
-  "ft_title_color":  "#FFFFFF",
-  "ft_chart_color":  "#FFD600",
-  "ft_val_color":    "#FFD600",
-  "ft_unit_color":   "#B0BEC5",
-  "ft_icon_color":   "#FFD600"
-}
+A comunicação serial opera a **115200 bps** e utiliza um enquadramento binário simples e confiável:
+
+```
+[0xAA] [0x55] [Length (2 bytes uint16 big-endian)] [Payload MessagePack]
+```
+
+### Fluxo de Conexão e Handshake
+
+```mermaid
+sequenceDiagram
+    participant Host as PC Host (Service)
+    participant Dev as Display (ESP32)
+
+    Note over Host,Dev: 1. Fase de Descoberta
+    Host->>Dev: {"type": "device_search", "device": "Montrics"}
+    Dev-->>Host: {"type": "device_info", "device": "Montrics", "protocol": "2.1", "screen": {"w":320,"h":240}, ...}
+
+    Note over Host,Dev: 2. Envio do Layout Dinâmico
+    Host->>Dev: {"type": "layout_config", "screen": {...}, "widgets": [...]}
+    Dev-->>Host: {"type": "layout_ack", "status": "ok", "widgets_count": 28, ...}
+
+    Note over Host,Dev: 3. Telemetria Contínua (ex: a cada 500ms)
+    loop Telemetria Periódica
+        Host->>Dev: {"type": "data", "cpu_use": 45, "gpu_temp": 58, "fps_out": 120, ...}
+        Dev->>Dev: Atualiza labels, gráficos e visibilidade
+    end
 ```
 
 ---
 
-### 3. Payload de Telemetria (`"type": "data"`)
-Enviado periodicamente (ex: a cada 500ms). Contém apenas as métricas dinâmicas.
+## Primeiros Passos
 
-```json
-{
-  "type": "data",
-  "cpu_use": 80,
-  "cpu_clock": 4.12,
-  "cpu_temp": 60,
-  "ram_use": 7.4,
-  "gpu_use": 80,
-  "gpu_clock": 2.32,
-  "gpu_temp": 45,
-  "vram_use": 7.4,
-  "fps": 112,
-  "fps_min": 44,
-  "ft": 11
-}
-```
+### 1. Gravação do Firmware no ESP32
 
-| Chave | Descrição | Tipo | Exemplo |
-| :--- | :--- | :--- | :--- |
-| `type` | Tipo de mensagem | String | `"data"` |
-| `fps` | Framerate atual | Inteiro | `112` |
-| `fps_min` | FPS Mínimo (1% Low) | Inteiro | `44` |
-| `ft` | Tempo de quadro (ms) | Float/Int | `11` |
+O firmware é desenvolvido com o **PlatformIO**:
+
+1. Abra a pasta `firmware/ESP32-2432S028` no VS Code com a extensão **PlatformIO IDE** instalada.
+2. Conecte a placa ESP32-2432S028 à porta USB do computador.
+3. Compile e envie o binário para a placa:
+   ```bash
+   cd firmware/ESP32-2432S028
+   pio run -t upload
+   ```
+4. Ao inicializar, a tela de espera com o logotipo do Montrics será exibida até que o serviço do host estabeleça conexão.
 
 ---
 
-## Estrutura de Diretórios
+### 2. Compilação e Instalação da Vulkan Layer (Linux / Steam)
 
-- `/firmware/`: Código-fonte dos displays embarcados.
-  - `/ESP32-2432S028/`: Firmware para o ESP32-2432S028 (CYD) usando PlatformIO e LVGL 8.
-- `/service/`: Serviço daemon em Python para coleta de telemetria do PC Host.
-  - Gerenciado via **Poetry** (`pyproject.toml`).
-  - Instalação das dependências: `cd service && poetry install`
-  - Execução do daemon: `poetry run montrics-daemon` (ou `poetry run python daemon.py`)
-- `/scripts/`:
-  - `test_sender.py`: Script de teste em Python para enviar payloads JSON pela porta Serial.
-  - `resize_icons.py`: Script de conversão para redimensionar ícones C em canvas 20x20px quadrados.
+Para jogos e benchmarks no Linux:
+
+```bash
+cd vulkan_layer
+./install.sh
+```
+O script compilará a biblioteca de telemetria e a registrará nos diretórios de camadas implícitas do Vulkan (incluindo compatibilidade com jogos nativos e Steam Flatpak).
+
+---
+
+### 3. Execução do Serviço do PC Host
+
+O serviço gerencia as dependências via **Poetry**:
+
+```bash
+cd service
+poetry install
+poetry run python daemon.py
+```
+
+O daemon fará a varredura das portas seriais, realizará o handshake com o display Montrics, enviará o layout configurado e iniciará o envio das leituras de hardware.
+
+---
+
+### 4. Testes e Simulação sem Sensores Ativos
+
+Para testar o display ou validar novos layouts sem precisar executar jogos ou depender de sensores específicos, utilize o script de simulação:
+
+```bash
+# Teste com layout padrão
+python scripts/test_sender.py --port /dev/ttyUSB0
+
+# Teste com layout customizado em qualquer pasta
+python scripts/test_sender.py --layout /caminho/para/meu_layout.yml --port /dev/ttyUSB0
+```
+
+---
+
+## Customização de Layouts
+
+O Montrics permite a criação de telas totalmente personalizadas. Para consultar a especificação completa de sintaxe YAML, catálogo de widgets, fontes disponíveis, malha de alinhamento e sistema de condições, consulte a documentação dedicada:
+
+👉 **[Guia Completo de Regras e Estrutura de Layout](docs/layout.md)**
+
+---
+
+## Estrutura do Repositório
+
+```
+Montrics/
+├── docs/                      # Documentação técnica do projeto
+│   └── layout.md              # Especificação completa do motor de layout
+├── firmware/                  # Firmware para displays embarcados
+│   └── ESP32-2432S028/        # Projeto PlatformIO para Cheap Yellow Display (CYD)
+├── layouts/                   # Layouts oficiais e nativos do projeto
+│   └── default_320x240/       # Layout padrão horizontal de 320x240 pixels
+├── scripts/                   # Utilitários de desenvolvimento e teste
+│   ├── test_sender.py         # Simulador de telemetria e teste de layout via serial
+│   └── export_lvgl_icon.py    # Utilitário para exportar e validar ícones LVGL
+├── service/                   # Serviço daemon em Python para o PC Host
+│   ├── config/                # Gerenciamento de configurações do daemon
+│   ├── device/                # Comunicação serial e conversor de imagens LVGL
+│   └── hardware_monitor/      # Provedores de métricas de CPU, GPU e quadros
+└── vulkan_layer/              # Camada nativa Vulkan em C para telemetria gráfica
+```
+
+---
+
+## Licença
+
+Projeto desenvolvido para monitoramento de hardware aberto, de alto desempenho e extensível. Consulte os arquivos individuais de cada módulo para mais informações sobre licenças e termos de uso.
