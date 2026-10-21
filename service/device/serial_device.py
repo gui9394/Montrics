@@ -22,11 +22,14 @@ from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, Hardwar
 
 try:
     from .image_converter import process_layout_icons
+    from .font_converter import process_layout_fonts
 except ImportError:
     try:
         from device.image_converter import process_layout_icons
+        from device.font_converter import process_layout_fonts
     except ImportError:
         process_layout_icons = None
+        process_layout_fonts = None
 
 logger = logging.getLogger(__name__)
 MAGIC_HEADER = b"\xAA\x55"
@@ -93,6 +96,8 @@ class SerialDevice:
                     layout_dir = os.path.dirname(resolved_file)
                     if process_layout_icons:
                         data = process_layout_icons(data, layout_dir=layout_dir)
+                    if process_layout_fonts:
+                        data = process_layout_fonts(data, layout_dir=layout_dir)
                     logger.info("Loaded dynamic layout from %s with %d widgets", resolved_file, len(data.get("widgets", [])))
                     return data
             except Exception:

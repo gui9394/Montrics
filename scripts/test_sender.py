@@ -45,8 +45,10 @@ if _service_dir not in sys.path:
 
 try:
     from device.image_converter import process_layout_icons
+    from device.font_converter import process_layout_fonts
 except ImportError:
     process_layout_icons = None
+    process_layout_fonts = None
 
 
 def encode_frame(payload_dict: dict) -> bytes:
@@ -97,6 +99,8 @@ def load_layout_payload(layout_file: str) -> dict:
         data["type"] = "layout_config"
     if process_layout_icons:
         data = process_layout_icons(data, layout_dir=os.path.dirname(os.path.abspath(layout_file)))
+    if process_layout_fonts:
+        data = process_layout_fonts(data, layout_dir=os.path.dirname(os.path.abspath(layout_file)))
     return data
 
 

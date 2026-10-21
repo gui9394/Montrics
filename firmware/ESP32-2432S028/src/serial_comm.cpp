@@ -19,9 +19,13 @@ enum RxState {
 static RxState rxState = STATE_IDLE;
 static uint16_t expectedLen = 0;
 static uint16_t rxIndex = 0;
-static uint8_t rxBuffer[16384];
+static const size_t RX_BUFFER_SIZE = 49152;
+static uint8_t* rxBuffer = nullptr;
 
 void SerialComm_Init(unsigned long baud_rate) {
+    if (!rxBuffer) {
+        rxBuffer = (uint8_t*)malloc(RX_BUFFER_SIZE);
+    }
     Serial.setRxBufferSize(16384);
     Serial.begin(baud_rate);
 }
@@ -48,17 +52,7 @@ void SerialComm_SendDeviceInfo() {
     screen["h"] = 240;
 
     JsonArray fonts = doc["fonts"].to<JsonArray>();
-    fonts.add("montserrat_10");
-    fonts.add("montserrat_12");
-    fonts.add("montserrat_14");
-    fonts.add("montserrat_16");
-    fonts.add("montserrat_18");
-    fonts.add("montserrat_20");
-    fonts.add("montserrat_24");
-    fonts.add("montserrat_28");
-    fonts.add("montserrat_32");
-    fonts.add("unscii_8");
-    fonts.add("unscii_16");
+    fonts.add("dynamic_ttf");
 
     JsonArray widgets = doc["widgets"].to<JsonArray>();
     widgets.add("label");
@@ -145,7 +139,7 @@ bool SerialComm_Update() {
             case STATE_LEN_L:
                 expectedLen |= b;
                 rxIndex = 0;
-                if (expectedLen > 0 && expectedLen <= sizeof(rxBuffer)) {
+                if (expectedLen > 0 && expectedLen <= RX_BUFFER_SIZE && rxBuffer != nullptr) {
                     rxState = STATE_PAYLOAD_BIN;
                 } else {
                     rxState = STATE_IDLE;

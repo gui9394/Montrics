@@ -56,7 +56,7 @@ Para layouts customizados em qualquer outro diretório:
 
 ## 3. Especificação do Arquivo `layout.yml`
 
-Um arquivo de layout é estruturado com o cabeçalho de tipo, configurações de tela e a lista de widgets:
+Um arquivo de layout é estruturado com o cabeçalho de tipo, configurações de tela, fontes customizadas opcionais e a lista de widgets:
 
 ```yaml
 type: layout_config
@@ -65,6 +65,14 @@ screen:
   width: 320          # Largura da tela em pixels
   height: 240         # Altura da tela em pixels
   bg_color: "#000000" # Cor de fundo da tela em hexadecimal
+
+# (Opcional) Fontes TTF/OTF dinâmicas rasterizadas no PC
+fonts:
+  - id: digital_num
+    src: "assets/digital-7.ttf"
+    size: 20
+    bpp: 4            # 1 bit (compacto) ou 4 bits (suavizado/anti-aliasing)
+    charset: "numeric" # "default", "ascii", "numeric" ou conjunto customizado de caracteres
 
 widgets:
   # Lista ordenada de widgets a serem desenhados na tela
@@ -163,9 +171,9 @@ Exibe textos estáticos ou valores de telemetria formatados.
 **Propriedades específicas:**
 - `text`: Texto estático inicial.
 - `value`: Chave de telemetria a monitorar (ex: `cpu_temp`, `fps_out`).
-- `font`: Nome da fonte compilada no firmware. Opções disponíveis:
-  - Fontes Montserrat: `montserrat_10`, `montserrat_12`, `montserrat_14`, `montserrat_16`, `montserrat_18`, `montserrat_20`, `montserrat_24`, `montserrat_28`, `montserrat_32`.
-  - Fontes Mono/Pixel: `unscii_8`, `unscii_16`.
+- `font`: Nome da fonte. Pode ser o `id` de uma fonte dinâmica customizada (declarada na seção `fonts:`) ou uma das fontes mínimas mantidas no firmware para a tela inicial:
+  - Fontes Dinâmicas: qualquer `id` declarado na seção `fonts:` (ex: `roboto_bold_16`, `digital_num`).
+  - Fontes da Tela Inicial / Fallback: `montserrat_10` e `montserrat_20`.
 - `color`: Cor do texto em código hexadecimal (ex: `"#FFFFFF"`, `"#B0BEC5"`).
 - `text_align`: Alinhamento interno do texto (`left`, `center`, `right`).
 - `format`: Formatação do valor numérico:
@@ -292,7 +300,67 @@ Barra de progresso horizontal útil para porcentagens (uso de CPU, uso de GPU, n
 
 ---
 
-## 6. Sistema de Expressões e Condições Dinâmicas
+## 6. Fontes Dinâmicas Customizadas (TTF/OTF)
+
+O Montrics permite utilizar qualquer arquivo de fonte TrueType (`.ttf`) ou OpenType (`.otf`) sem necessidade de compilar previamente o firmware em C++.
+
+### 6.1. Como Funciona
+
+1. **Rasterização Automática no PC:** Ao carregar o layout, o serviço no PC Host (`service/device/font_converter.py`) lê os arquivos de fonte declarados na seção `fonts:`, computa as métricas tipográficas (`line_height`, `base_line`) e rasteriza os glifos gerando uma tabela de descritores binária compacta (`DynamicGlyphDsc`, 14 bytes por glifo) e um buffer de bitmaps contíguo.
+2. **Transmissão Única no Handshake:** A fonte compilada é transmitida via MessagePack no pacote de layout inicial (uma única vez no handshake, ocupando geralmente entre **1.5 KB e 9 KB**).
+3. **Instanciação Nativa em RAM:** O firmware do ESP32 aloca a estrutura `lv_font_t` na memória RAM e implementa busca binária ultra-rápida ($O(\log N)$) para localizar os glifos.
+4. **Fallback Automático:** Caso um caractere não esteja presente no conjunto de caracteres da fonte customizada, o LVGL utiliza automaticamente a fonte `montserrat_10` como fallback seguro.
+
+### 6.2. Declaração no `layout.yml`
+
+```yaml
+fonts:
+  - id: digital_font            # Identificador usado nos labels
+    src: "assets/digital-7.ttf" # Caminho relativo ao layout.yml
+    size: 22                    # Altura desejada em pixels
+    bpp: 4                      # Bits por pixel: 1 (compacto) ou 4 (anti-aliasing)
+    charset: "numeric"          # Conjunto de caracteres a extrair
+```
+
+### 6.3. Propriedades de Fontes
+
+| Propriedade | Tipo | Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `id` ou `name` | `string` | *(obrigatório)* | Nome identificador da fonte para referência nos widgets `label` (`font: <id>`). |
+| `src` ou `file` | `string` | *(obrigatório)* | Caminho do arquivo `.ttf` ou `.otf` relativo à pasta do `layout.yml`. |
+| `size` | `int` | `16` | Tamanho da fonte em pixels (altura da linha). |
+| `bpp` | `int` | `4` | Qualidade de renderização: `1` (1-bit, sem anti-aliasing, menor consumo de memória) ou `4` (4-bits, bordas suaves com anti-aliasing). |
+| `charset` | `string` | `"default"` | Subconjunto de caracteres a converter (ver tabela abaixo). |
+
+### 6.4. Conjuntos de Caracteres (`charset`)
+
+Para otimizar o tamanho do payload e a memória RAM no display, você pode restringir os caracteres gerados:
+
+| Opção | Conteúdo | Tamanho Típico | Indicação de Uso |
+| :--- | :--- | :--- | :--- |
+| `"numeric"` | `0123456789.:, -+%°` | **~1.5 KB** | Ideal para relógios, contadores e valores de telemetria puros. |
+| `"ascii"` | Caracteres ASCII 32 a 126 | **~5 KB a 7 KB** | Ideal para labels de texto em inglês sem acentuação. |
+| `"default"` | ASCII completo + `°`, `•`, `↓`, `↑`, `±`, `µ` | **~6 KB a 9 KB** | Padrão completo do Montrics, cobrindo todos os símbolos de telemetria. |
+| *String customizada* | Ex: `"0123456789FPSminFG"` | Mínimo possível | Apenas os caracteres informados na string. |
+
+### 6.5. Exemplo de Uso em Widgets
+
+```yaml
+widgets:
+  - id: fps_out_val
+    type: label
+    value: fps_out
+    font: digital_font        # Referência direta ao id definido em fonts
+    color: "#00E676"
+    align: top_right
+    text_align: right
+    x: -42
+    y: 134
+```
+
+---
+
+## 7. Sistema de Expressões e Condições Dinâmicas
 
 Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) suportam expressões lógicas interpretadas pelo motor de UI:
 
@@ -313,7 +381,7 @@ Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) s
 
 ---
 
-## 7. Chaves Padronizadas de Telemetria
+## 8. Chaves Padronizadas de Telemetria
 
 O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria no payload `"type": "data"`:
 
@@ -337,7 +405,7 @@ O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria 
 
 ---
 
-## 8. Como Criar e Testar um Novo Layout
+## 9. Como Criar e Testar um Novo Layout
 
 ### 1. Criar a Pasta do Layout
 Você pode criar a pasta do layout onde for mais conveniente — seja dentro do diretório do projeto ou em qualquer pasta pessoal do usuário:

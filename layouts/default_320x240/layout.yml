@@ -5,6 +5,31 @@ screen:
   height: 240
   bg_color: "#000000"
 
+fonts:
+  - id: roboto_bold_18
+    src: "assets/roboto_bold.ttf"
+    size: 18
+    bpp: 4
+    charset: "default"
+
+  - id: roboto_bold_16
+    src: "assets/roboto_bold.ttf"
+    size: 16
+    bpp: 4
+    charset: "default"
+
+  - id: roboto_medium_14
+    src: "assets/roboto_medium.ttf"
+    size: 14
+    bpp: 4
+    charset: "default"
+
+  - id: roboto_medium_12
+    src: "assets/roboto_medium.ttf"
+    size: 12
+    bpp: 4
+    charset: "default"
+
 widgets:
   # =========================================================================
   # 1. BLOCO CPU (Linha 1: Y=12px .. 50px)
@@ -19,7 +44,7 @@ widgets:
   - id: cpu_title
     type: label
     text: CPU
-    font: montserrat_18
+    font: roboto_bold_18
     color: "#FFFFFF"
     x: 38
     y: 12
@@ -27,7 +52,7 @@ widgets:
   - id: cpu_subtitle_1
     type: label
     text: Intel i5 11600K
-    font: montserrat_14
+    font: roboto_medium_14
     color: "#757575"
     x: 12
     y: 36
@@ -36,7 +61,7 @@ widgets:
   - id: cpu_use_val
     type: label
     value: cpu_use
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -46,7 +71,7 @@ widgets:
   - id: cpu_use_unit
     type: label
     text: "%"
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 208
@@ -56,7 +81,7 @@ widgets:
   - id: cpu_temp_val
     type: label
     value: cpu_temp
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -66,7 +91,7 @@ widgets:
   - id: cpu_temp_unit
     type: label
     text: "°C"
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -76,7 +101,7 @@ widgets:
   - id: cpu_clock_val
     type: label
     value: cpu_clock
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -86,7 +111,7 @@ widgets:
   - id: cpu_clock_unit
     type: label
     text: MHz
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 208
@@ -96,7 +121,7 @@ widgets:
   - id: ram_use_val
     type: label
     value: ram_use
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -106,7 +131,7 @@ widgets:
   - id: ram_use_unit
     type: label
     text: GB
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -125,7 +150,7 @@ widgets:
   - id: gpu_title
     type: label
     text: GPU
-    font: montserrat_18
+    font: roboto_bold_18
     color: "#FFFFFF"
     x: 38
     y: 62
@@ -133,7 +158,7 @@ widgets:
   - id: gpu_subtitle_1
     type: label
     text: AMD RX 6600XT
-    font: montserrat_14
+    font: roboto_medium_14
     color: "#757575"
     x: 12
     y: 86
@@ -142,7 +167,7 @@ widgets:
   - id: gpu_use_val
     type: label
     value: gpu_use
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -152,7 +177,7 @@ widgets:
   - id: gpu_use_unit
     type: label
     text: "%"
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 208
@@ -162,7 +187,7 @@ widgets:
   - id: gpu_temp_val
     type: label
     value: gpu_temp
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -172,7 +197,7 @@ widgets:
   - id: gpu_temp_unit
     type: label
     text: "°C"
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -182,7 +207,7 @@ widgets:
   - id: gpu_clock_val
     type: label
     value: gpu_clock
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -192,7 +217,7 @@ widgets:
   - id: gpu_clock_unit
     type: label
     text: MHz
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 208
@@ -202,7 +227,7 @@ widgets:
   - id: vram_use_val
     type: label
     value: vram_use
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -212,7 +237,7 @@ widgets:
   - id: vram_use_unit
     type: label
     text: GB
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -231,7 +256,7 @@ widgets:
   - id: fps_title
     type: label
     text: Framerate
-    font: montserrat_18
+    font: roboto_bold_18
     color: "#FFFFFF"
     x: 38
     y: 112
@@ -271,7 +296,7 @@ widgets:
   - id: val_fps_out
     type: label
     value: fps_out
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -282,7 +307,7 @@ widgets:
   - id: unit_fps_out
     type: label
     text: FPS
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -303,7 +328,7 @@ widgets:
   - id: val_fps_out_min
     type: label
     value: fps_out_min
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -314,7 +339,7 @@ widgets:
   - id: unit_fps_out_min
     type: label
     text: min
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -334,7 +359,7 @@ widgets:
   - id: val_fps_app
     type: label
     value: fps_app
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -344,7 +369,7 @@ widgets:
   - id: unit_fps_app
     type: label
     text: FG
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
@@ -363,7 +388,7 @@ widgets:
   - id: val_fps_app_min
     type: label
     value: fps_app_min
-    font: montserrat_16
+    font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
@@ -373,7 +398,7 @@ widgets:
   - id: unit_fps_app_min
     type: label
     text: min
-    font: montserrat_12
+    font: roboto_medium_12
     color: "#B0BEC5"
     align: top_left
     x: 282
