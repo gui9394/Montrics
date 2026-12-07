@@ -7,25 +7,25 @@ screen:
 
 fonts:
   - id: roboto_bold_18
-    src: "assets/roboto_bold.ttf"
+    src: "fonts/roboto_bold.ttf"
     size: 18
     bpp: 4
     charset: "default"
 
   - id: roboto_bold_16
-    src: "assets/roboto_bold.ttf"
+    src: "fonts/roboto_bold.ttf"
     size: 16
     bpp: 4
     charset: "default"
 
   - id: roboto_medium_14
-    src: "assets/roboto_medium.ttf"
+    src: "fonts/roboto_medium.ttf"
     size: 14
     bpp: 4
     charset: "default"
 
   - id: roboto_medium_12
-    src: "assets/roboto_medium.ttf"
+    src: "fonts/roboto_medium.ttf"
     size: 12
     bpp: 4
     charset: "default"
@@ -36,7 +36,7 @@ widgets:
   # =========================================================================
   - id: cpu_icon
     type: image
-    src: "assets/cpu.png"
+    src: "icons/cpu.png"
     color: "#ED1C24"
     x: 12
     y: 11
@@ -142,7 +142,7 @@ widgets:
   # =========================================================================
   - id: gpu_icon
     type: image
-    src: "assets/gpu.png"
+    src: "icons/gpu.png"
     color: "#ED1C24"
     x: 12
     y: 61
@@ -248,7 +248,7 @@ widgets:
   # =========================================================================
   - id: fps_icon
     type: image
-    src: "assets/framerate.png"
+    src: "icons/framerate.png"
     color: "#ED1C24"
     x: 12
     y: 111
@@ -271,18 +271,18 @@ widgets:
     points: 30
     auto_scale: true
     series:
-      - value: fps_app
-        color: "#FFFFFF"
-      - value: fps_app_min
-        color: "#969797"
       - value: fps_out
         color: "#ED1C24"
-        condition: "fg_active"
       - value: fps_out_min
         color: "#FF868A"
+      - value: fps_app
+        color: "#FFFFFF"
+        condition: "fg_active"
+      - value: fps_app_min
+        color: "#969797"
         condition: "fg_active"
 
-  # Linha 1: FPS Out (Saída / com FG)
+  # Linha 1: FPS Out (Saída)
   - id: dot_fps_out
     type: dot
     color: "#ED1C24"
@@ -291,7 +291,6 @@ widgets:
     h: 6
     x: 236
     y: 139
-    condition: "fg_active"
 
   - id: val_fps_out
     type: label
@@ -302,7 +301,6 @@ widgets:
     text_align: right
     x: -42
     y: 134
-    condition: "fg_active"
 
   - id: unit_fps_out
     type: label
@@ -312,7 +310,6 @@ widgets:
     align: top_left
     x: 282
     y: 137
-    condition: "fg_active"
 
   # Linha 2: FPS Out Min (1% Low Saída)
   - id: dot_fps_out_min
@@ -323,7 +320,6 @@ widgets:
     h: 6
     x: 236
     y: 161
-    condition: "fg_active"
 
   - id: val_fps_out_min
     type: label
@@ -334,7 +330,6 @@ widgets:
     text_align: right
     x: -42
     y: 156
-    condition: "fg_active"
 
   - id: unit_fps_out_min
     type: label
@@ -344,9 +339,8 @@ widgets:
     align: top_left
     x: 282
     y: 159
-    condition: "fg_active"
 
-  # Linha 3: FPS App (Renderizado pela Engine)
+  # Linha 3: FPS App (Renderizado pela Engine / FG)
   - id: dot_fps_app
     type: dot
     color: "#FFFFFF"
@@ -355,6 +349,7 @@ widgets:
     h: 6
     x: 236
     y: 183
+    condition: "fg_active"
 
   - id: val_fps_app
     type: label
@@ -365,6 +360,7 @@ widgets:
     text_align: right
     x: -42
     y: 178
+    condition: "fg_active"
 
   - id: unit_fps_app
     type: label
@@ -374,6 +370,7 @@ widgets:
     align: top_left
     x: 282
     y: 181
+    condition: "fg_active"
 
   # Linha 4: FPS App Min (1% Low da Engine)
   - id: dot_fps_app_min
@@ -384,6 +381,7 @@ widgets:
     h: 6
     x: 236
     y: 205
+    condition: "fg_active"
 
   - id: val_fps_app_min
     type: label
@@ -394,6 +392,7 @@ widgets:
     text_align: right
     x: -42
     y: 200
+    condition: "fg_active"
 
   - id: unit_fps_app_min
     type: label
@@ -403,3 +402,4 @@ widgets:
     align: top_left
     x: 282
     y: 203
+    condition: "fg_active"

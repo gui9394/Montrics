@@ -13,6 +13,7 @@ O ecossistema coleta métricas de **CPU, GPU, RAM, VRAM** e dados de desempenho 
 - **Pipeline Automatizado de Assets Gráficos:** Conversor em Python embutido no serviço que carrega ícones locais (PNG, WEBP, etc.) e os converte dinamicamente para buffers de imagem nativos do LVGL 8 (máscaras alfa suavizadas de 8-bit com suporte a recolorização dinâmica ou imagens coloridas).
 - **Expressões Lógicas e Visibilidade Condicional:** Suporte no firmware a operadores lógicos (`!`, `>`, `<`, `>=`, `<=`) para exibir, ocultar ou modular widgets e séries de gráficos em tempo real (ex.: exibir indicadores de Frame Generation apenas quando a tecnologia estiver ativa).
 - **Comunicação Binária de Alto Desempenho:** Protocolo serial rápido e compacto serializado em **MessagePack** com enquadramento binário resiliente (`0xAA 0x55`).
+- **Suporte Dinâmico à Rotação da Tela:** Suporte a 4 orientações físicas (`landscape`, `landscape_inverted`, `portrait`, `portrait_inverted`) com rotação por hardware no display ILI9341 (zero custo de CPU), hot-reload imediato sem reiniciar a placa e persistência em memória Flash NVS.
 - **Flexibilidade Total de Layouts:** Layouts customizados podem residir em qualquer pasta do sistema de arquivos, bastando apontar o caminho do arquivo `layout.yml`.
 
 ---
@@ -32,7 +33,7 @@ flowchart LR
     end
 
     subgraph Serial_Comm["Comunicação Serial"]
-        MsgPack["MessagePack Framing<br/>(115200 bps via USB)"]
+        MsgPack["MessagePack Framing<br/>(460800 bps via USB)"]
     end
 
     subgraph Display_Unit["Display Embarcado (ESP32)"]
@@ -64,7 +65,7 @@ flowchart LR
 
 ## Protocolo de Comunicação Serial
 
-A comunicação serial opera a **115200 bps** e utiliza um enquadramento binário simples e confiável:
+A comunicação serial opera por padrão a **460800 bps** (com suporte e fallback para 115200 bps) e utiliza um enquadramento binário simples e confiável:
 
 ```
 [0xAA] [0x55] [Length (2 bytes uint16 big-endian)] [Payload MessagePack]
@@ -79,13 +80,19 @@ sequenceDiagram
 
     Note over Host,Dev: 1. Fase de Descoberta
     Host->>Dev: {"type": "device_search", "device": "Montrics"}
-    Dev-->>Host: {"type": "device_info", "device": "Montrics", "protocol": "2.1", "screen": {"w":320,"h":240}, ...}
+    Dev-->>Host: {"type": "device_info", "protocol": "2.1", "screen": {"rotation": "landscape", "width": 320, "height": 240}, ...}
 
-    Note over Host,Dev: 2. Envio do Layout Dinâmico
+    Note over Host,Dev: 2. Configuração Dinâmica (Opcional - Rotação / NVS)
+    opt Configuração de Tela
+        Host->>Dev: {"type": "config", "screen": {"rotation": "landscape_inverted"}, "save": true}
+        Dev-->>Host: {"type": "config_ack", "status": "ok", "screen": {"rotation": "landscape_inverted", "width": 320, "height": 240}}
+    end
+
+    Note over Host,Dev: 3. Envio do Layout Dinâmico
     Host->>Dev: {"type": "layout_config", "screen": {...}, "widgets": [...]}
     Dev-->>Host: {"type": "layout_ack", "status": "ok", "widgets_count": 28, ...}
 
-    Note over Host,Dev: 3. Telemetria Contínua (ex: a cada 500ms)
+    Note over Host,Dev: 4. Telemetria Contínua (ex: a cada 500ms)
     loop Telemetria Periódica
         Host->>Dev: {"type": "data", "cpu_use": 45, "gpu_temp": 58, "fps_out": 120, ...}
         Dev->>Dev: Atualiza labels, gráficos e visibilidade
@@ -139,14 +146,17 @@ O daemon fará a varredura das portas seriais, realizará o handshake com o disp
 
 ### 4. Testes e Simulação sem Sensores Ativos
 
-Para testar o display ou validar novos layouts sem precisar executar jogos ou depender de sensores específicos, utilize o script de simulação:
+Para testar o display, validar novos layouts ou testar a rotação da tela sem precisar executar jogos ou depender de sensores específicos, utilize o script de simulação:
 
 ```bash
 # Teste com layout padrão
-python scripts/test_sender.py --port /dev/ttyUSB0
+poetry -C service run python ../scripts/test_sender.py --port /dev/ttyUSB0
+
+# Teste configurando rotação de tela (landscape, landscape_inverted, portrait, portrait_inverted)
+poetry -C service run python ../scripts/test_sender.py --rotation landscape_inverted
 
 # Teste com layout customizado em qualquer pasta
-python scripts/test_sender.py --layout /caminho/para/meu_layout.yml --port /dev/ttyUSB0
+poetry -C service run python ../scripts/test_sender.py --layout /caminho/para/meu_layout.yml
 ```
 
 ---

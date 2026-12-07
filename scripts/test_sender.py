@@ -30,7 +30,7 @@ except ImportError:
 
 MAGIC_HEADER = b"\xAA\x55"
 DEFAULT_PORT = '/dev/ttyUSB0'
-DEFAULT_BAUD = 115200
+DEFAULT_BAUD = 460800
 DEFAULT_LAYOUT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     'layouts',
@@ -89,10 +89,16 @@ def get_device_search_payload():
 
 def load_layout_payload(layout_file: str) -> dict:
     if not os.path.isfile(layout_file):
-        raise FileNotFoundError(
-            f"Arquivo de layout não encontrado: '{layout_file}'. "
-            "Informe o caminho direto para o arquivo layout.yml (ex: --layout layouts/default_320x240/layout.yml)"
-        )
+        # Tenta resolver relativo à raiz do repositório se executado de subdiretórios
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        candidate = os.path.join(root_dir, layout_file)
+        if os.path.isfile(candidate):
+            layout_file = candidate
+        else:
+            raise FileNotFoundError(
+                f"Arquivo de layout não encontrado: '{layout_file}'. "
+                "Informe o caminho direto para o arquivo layout.yml (ex: --layout layouts/default_320x240/layout.yml)"
+            )
     with open(layout_file, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)
     if "type" not in data:
@@ -105,6 +111,7 @@ def load_layout_payload(layout_file: str) -> dict:
 
 
 data_counter = 0
+freq_is_ghz = False
 
 
 def generate_telemetry_data():
@@ -127,15 +134,18 @@ def generate_telemetry_data():
         fps_out_min = fps_app_min
         ft_out = ft_app
 
+    c_clk = round(random.uniform(3.8, 4.4), 2) if freq_is_ghz else random.randint(3800, 4400)
+    g_clk = round(random.uniform(2.1, 2.45), 2) if freq_is_ghz else random.randint(2100, 2450)
+
     return {
         "type": "data",
         "cpu_use": random.randint(40, 85),
-        "cpu_clock": random.randint(3800, 4400),
+        "cpu_clock": c_clk,
         "cpu_temp": random.randint(55, 75),
         "ram_use": round(random.uniform(6.5, 12.0), 1),
         
         "gpu_use": random.randint(50, 99),
-        "gpu_clock": random.randint(2100, 2450),
+        "gpu_clock": g_clk,
         "gpu_temp": random.randint(45, 68),
         "vram_use": round(random.uniform(4.5, 7.8), 1),
         
@@ -155,6 +165,12 @@ def main():
     parser.add_argument("--port", "-p", default=DEFAULT_PORT, help="Porta serial (padrão: /dev/ttyUSB0)")
     parser.add_argument("--baud", "-b", type=int, default=DEFAULT_BAUD, help="Baud rate (padrão: 115200)")
     parser.add_argument("--layout", "-l", default=DEFAULT_LAYOUT_PATH, help="Caminho do arquivo de layout (YAML)")
+    parser.add_argument(
+        "--rotation",
+        "-r",
+        choices=["landscape", "landscape_inverted", "portrait", "portrait_inverted"],
+        help="Configurar rotação da tela ('landscape', 'landscape_inverted', 'portrait', 'portrait_inverted')",
+    )
     args = parser.parse_args()
 
     print(f"Tentando conectar na porta {args.port} a {args.baud} bps...")
@@ -169,7 +185,17 @@ def main():
         print(f"[SEARCH Enviado via MessagePack]")
         
         # 2. Aguarda resposta device_info
-        dev_info = decode_frame(ser, timeout=2.0)
+        dev_info = decode_frame(ser, timeout=1.5)
+        if not dev_info and ser.baudrate != 115200:
+            print(f"[AVISO]: Sem resposta a {ser.baudrate} bps. Testando fallback para 115200 bps...")
+            ser.baudrate = 115200
+            time.sleep(0.3)
+            ser.reset_input_buffer()
+            ser.write(encode_frame(search_data))
+            dev_info = decode_frame(ser, timeout=1.5)
+            if dev_info:
+                print(f"[FALLBACK SUCESSO]: Conectado ao dispositivo a 115200 bps.")
+
         if dev_info:
             print(f"[DEVICE_INFO Recebido]: {dev_info}")
         else:
@@ -177,8 +203,26 @@ def main():
 
         time.sleep(0.3)
 
+        # 3. Envia configuração de rotação se especificada
+        if args.rotation:
+            config_payload = {
+                "type": "config",
+                "screen": {
+                    "rotation": args.rotation
+                },
+                "save": True
+            }
+            ser.write(encode_frame(config_payload))
+            print(f"[CONFIG Enviado]: Definindo screen.rotation = '{args.rotation}'")
+            cfg_ack = decode_frame(ser, timeout=2.0)
+            if cfg_ack:
+                print(f"[CONFIG_ACK Recebido]: {cfg_ack}")
+            time.sleep(0.3)
+
         # 3. Carrega e envia Layout Dinâmico (YAML -> MessagePack)
         layout_data = load_layout_payload(args.layout)
+        global freq_is_ghz
+        freq_is_ghz = any(str(w.get("text", "")).strip().lower() == "ghz" for w in layout_data.get("widgets", []))
         layout_frame = encode_frame(layout_data)
         ser.write(layout_frame)
         widgets_count = len(layout_data.get("widgets", []))

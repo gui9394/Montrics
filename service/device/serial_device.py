@@ -67,7 +67,7 @@ class SerialDevice:
         self.data_provider = data_provider
         self.config = config
         self.serial_port: Optional[serial.Serial] = None
-        self.baud_rate = 115200
+        self.baud_rate = getattr(self.config, "device_baud_rate", 460800)
         self.running = False
         self.device_poll_interval = float(self.config.device_poll_interval) / 1000.0
         self.lock = threading.Lock()
@@ -186,8 +186,14 @@ class SerialDevice:
 
         logger.info("Attempting to connect to serial device on port: %s", port_path)
         try:
-            ser = serial.Serial(port_path, self.baud_rate, timeout=1)
-            time.sleep(1.5)  # Aguarda estabilização do ESP32 após conexão DTR
+            ser = serial.Serial()
+            ser.port = port_path
+            ser.baudrate = self.baud_rate
+            ser.timeout = 1
+            ser.dtr = False
+            ser.rts = False
+            ser.open()
+            time.sleep(1.0)
             logger.info("Successfully connected to device on port %s", port_path)
             self.serial_port = ser
             return True
@@ -204,12 +210,45 @@ class SerialDevice:
                 connected = self._connect_to_device()
                 if connected:
                     try:
-                        # 1. Handshake / Busca de Dispositivo
+                        # 1. Handshake / Busca de Dispositivo com fallback de baud rate
                         self.serial_port.write(encode_frame({"type": "device_search", "device": "Montrics"}))
                         time.sleep(0.3)
                         dev_info = decode_frame(self.serial_port, timeout=1.5)
+
+                        # Se não responder na taxa primária e a taxa for diferente de 115200, tenta fallback para 115200 bps
+                        if not dev_info and self.serial_port.baudrate != 115200:
+                            logger.info(
+                                "No response at %d bps. Attempting fallback handshake at 115200 bps...",
+                                self.serial_port.baudrate
+                            )
+                            self.serial_port.baudrate = 115200
+                            time.sleep(0.3)
+                            self.serial_port.reset_input_buffer()
+                            self.serial_port.write(encode_frame({"type": "device_search", "device": "Montrics"}))
+                            time.sleep(0.3)
+                            dev_info = decode_frame(self.serial_port, timeout=1.5)
+                            if dev_info:
+                                logger.info("Successfully established connection at 115200 bps (legacy compatibility).")
+
                         if dev_info:
                             logger.info("Device info: %s", dev_info)
+
+                        # Se houver rotação de tela configurada e diferir do dispositivo, envia configuração
+                        desired_rotation = (getattr(self.config, "screen_rotation", "") or "").strip().lower()
+                        if desired_rotation and dev_info.get("screen", {}).get("rotation") != desired_rotation:
+                            config_payload = {
+                                "type": "config",
+                                "screen": {
+                                    "rotation": desired_rotation
+                                },
+                                "save": True
+                            }
+                            self.serial_port.write(encode_frame(config_payload))
+                            logger.info("Sent screen rotation config '%s' to device", desired_rotation)
+                            time.sleep(0.2)
+                            cfg_ack = decode_frame(self.serial_port, timeout=1.0)
+                            if cfg_ack:
+                                logger.info("Config ACK from device: %s", cfg_ack)
 
                         # 2. Envio do layout dinâmico completo em MessagePack
                         with self.lock:

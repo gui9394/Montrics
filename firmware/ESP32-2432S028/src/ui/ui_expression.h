@@ -1,0 +1,27 @@
+#ifndef UI_EXPRESSION_H
+#define UI_EXPRESSION_H
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+
+enum ExprOp {
+    OP_DIRECT_VALUE, // Consome valor original da chave
+    OP_TRUTHY,       // Verdadeiro se != 0 ou true
+    OP_NOT,          // "!key" (verdadeiro se == 0 ou false)
+    OP_GT,           // "key > val"
+    OP_LT,           // "key < val"
+    OP_GTE,          // "key >= val"
+    OP_LTE           // "key <= val"
+};
+
+struct DynamicExpr {
+    String key;
+    ExprOp op = OP_DIRECT_VALUE;
+    float threshold = 0.0f;
+    bool is_logical = false;
+};
+
+DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition);
+bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc);
+
+#endif // UI_EXPRESSION_H

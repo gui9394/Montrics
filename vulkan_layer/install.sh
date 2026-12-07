@@ -17,6 +17,12 @@ else
     exit 1
 fi
 
+echo "==> Limpando versões legadas (pcmon)..."
+rm -f "$INSTALL_DIR"/pcmon_* "$INSTALL_DIR"/libVkLayer_pcmon* 2>/dev/null || true
+if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
+    rm -f "$STEAM_FLATPAK_DIR"/pcmon_* "$STEAM_FLATPAK_DIR"/libVkLayer_pcmon* 2>/dev/null || true
+fi
+
 echo "==> Instalando em $INSTALL_DIR (Jogos Nativos)..."
 mkdir -p "$INSTALL_DIR"
 cp "$SCRIPT_DIR/montrics_telemetry.so" "$SCRIPT_DIR/montrics_telemetry.json" "$INSTALL_DIR/"

@@ -21,8 +21,7 @@ def test_serial_device_yaml_layout_loading():
     layout = dev.get_layout_payload()
     assert layout["type"] == "layout_config"
     assert "screen" in layout
-    assert layout["screen"]["width"] == 320
-    assert layout["screen"]["height"] == 240
+    assert layout["screen"]["bg_color"] == "#000000"
     assert "widgets" in layout
     assert len(layout["widgets"]) > 0
 

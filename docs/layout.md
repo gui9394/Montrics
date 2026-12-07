@@ -62,8 +62,6 @@ Um arquivo de layout é estruturado com o cabeçalho de tipo, configurações de
 type: layout_config
 
 screen:
-  width: 320          # Largura da tela em pixels
-  height: 240         # Altura da tela em pixels
   bg_color: "#000000" # Cor de fundo da tela em hexadecimal
 
 # (Opcional) Fontes TTF/OTF dinâmicas rasterizadas no PC
@@ -77,6 +75,10 @@ fonts:
 widgets:
   # Lista ordenada de widgets a serem desenhados na tela
 ```
+
+> [!NOTE]
+> **Resolução e Orientação da Tela:**
+> As dimensões (`width` e `height`) e a orientação física da tela (`landscape`, `landscape_inverted`, `portrait`, `portrait_inverted`) são propriedades controladas pelo hardware e pelo daemon/serviço (ou gravadas na memória NVS Flash do ESP32). O arquivo de layout define exclusivamente a estilização visual global (ex: `bg_color`) e os elementos gráficos posicionados sobre a malha.
 
 ---
 
@@ -223,15 +225,15 @@ Renderiza um gráfico de linhas para histórico temporal de métricas (FPS, Fram
   y_min: 0
   y_max: 144
   series:
-    - value: fps_app
-      color: "#FFFFFF"
-    - value: fps_app_min
-      color: "#969797"
     - value: fps_out
       color: "#ED1C24"
-      condition: "fg_active"
     - value: fps_out_min
       color: "#FF868A"
+    - value: fps_app
+      color: "#FFFFFF"
+      condition: "fg_active"
+    - value: fps_app_min
+      color: "#969797"
       condition: "fg_active"
 ```
 
@@ -420,7 +422,23 @@ mkdir -p layouts/meu_layout_custom/assets
 ### 2. Escrever o `layout.yml`
 Crie o arquivo `layout.yml` configurando a tela e os widgets desejados conforme as especificações deste documento. Quaisquer imagens referenciadas em `src` (ex: `assets/icone.png`) serão resolvidas automaticamente em relação à localização desse `layout.yml`.
 
-### 3. Testar via Script de Simulação
+### 3. Visualizar Prévia em Imagem PNG (`preview_layout.py`)
+Antes mesmo de conectar a placa na porta USB, você pode gerar um PNG fiel ao que será renderizado no display:
+```bash
+# Gerar prévia do layout padrão (resolução nativa 320x240)
+python3 scripts/preview_layout.py
+
+# Gerar prévia de layout customizado com ampliação 2x (pixel-perfect)
+python3 scripts/preview_layout.py -l layouts/default_240x320/layout.yml -s 2
+
+# Visualizar dentro da moldura física do display ESP32-2432S028 (CYD)
+python3 scripts/preview_layout.py --device -s 2
+
+# Testar com Frame Generation desativado (validação de regras condicionais)
+python3 scripts/preview_layout.py --no-fg
+```
+
+### 4. Testar via Script de Simulação Serial
 Utilize o script `test_sender.py` passando o caminho direto (relativo ou absoluto) para o seu `layout.yml`:
 ```bash
 # Apontando para arquivo externo via caminho absoluto ou relativo
@@ -430,7 +448,7 @@ python scripts/test_sender.py --layout ~/meu_tema/layout.yml --port /dev/ttyUSB0
 python scripts/test_sender.py --layout layouts/meu_layout_custom/layout.yml --port /dev/ttyUSB0
 ```
 
-### 4. Configurar no Serviço Oficial
+### 5. Configurar no Serviço Oficial
 Para que o serviço daemon do Montrics utilize o layout customizado, basta apontar o caminho do arquivo `layout.yml` na configuração (`layout_file` em `service/config/models.py` ou via parâmetro de configuração do serviço):
 ```python
 # Caminho absoluto para layout externo:

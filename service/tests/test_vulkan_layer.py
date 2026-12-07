@@ -30,6 +30,17 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         self.sender.sendto(data, ("127.0.0.1", self.test_port))
         time.sleep(0.05)  # Allow receive thread to process
 
+    def test_udp_telemetry_comma_decimal_fallback(self):
+        # Payload com vírgula decimal como o gerado sob locale pt_BR ("char 42" error)
+        raw = b'{"fps_app":3,"fps_app_min":1,"ft_app":603,68,"fps_out":3,"fps_out_min":1,"ft_out":603,68,"fg_active":false}'
+        self.sender.sendto(raw, ("127.0.0.1", self.test_port))
+        time.sleep(0.05)
+        telemetry = self.monitor.get_telemetry()
+        self.assertEqual(telemetry.fps_app, 3)
+        self.assertAlmostEqual(telemetry.ft_app, 603.68, places=2)
+        self.assertEqual(telemetry.fps_out, 3)
+        self.assertAlmostEqual(telemetry.ft_out, 603.68, places=2)
+
     def test_udp_telemetry_normal_rendering(self):
         # Normal game rendering: 60 FPS in and 60 FPS out, fg_active=false
         payload = {

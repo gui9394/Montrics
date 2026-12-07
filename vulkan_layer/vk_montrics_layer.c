@@ -127,11 +127,22 @@ static void send_telemetry_locked()
     int fps_a_min = (current_fps_app_min >= 0) ? current_fps_app_min : current_fps_out_min;
     double ft_a = (current_ft_app > 0.0) ? current_ft_app : current_ft_out;
 
+    // Format float values locale-independently with dot decimal separator
+    int ft_a_int = (int)ft_a;
+    int ft_a_dec = (int)round((ft_a - ft_a_int) * 100.0);
+    if (ft_a_dec >= 100) { ft_a_int += 1; ft_a_dec = 0; }
+    if (ft_a_dec < 0) ft_a_dec = 0;
+
+    int ft_out_int = (int)current_ft_out;
+    int ft_out_dec = (int)round((current_ft_out - ft_out_int) * 100.0);
+    if (ft_out_dec >= 100) { ft_out_int += 1; ft_out_dec = 0; }
+    if (ft_out_dec < 0) ft_out_dec = 0;
+
     char buffer[256];
     snprintf(buffer, sizeof(buffer),
-             "{\"fps_app\":%d,\"fps_app_min\":%d,\"ft_app\":%.2f,\"fps_out\":%d,\"fps_out_min\":%d,\"ft_out\":%.2f,\"fg_active\":%s}",
-             fps_a, fps_a_min, ft_a,
-             current_fps_out, current_fps_out_min, current_ft_out,
+             "{\"fps_app\":%d,\"fps_app_min\":%d,\"ft_app\":%d.%02d,\"fps_out\":%d,\"fps_out_min\":%d,\"ft_out\":%d.%02d,\"fg_active\":%s}",
+             fps_a, fps_a_min, ft_a_int, ft_a_dec,
+             current_fps_out, current_fps_out_min, ft_out_int, ft_out_dec,
              current_fg_active ? "true" : "false");
 
     sendto(udp_socket, buffer, strlen(buffer), 0, (struct sockaddr *)&server_addr, sizeof(server_addr));

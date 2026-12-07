@@ -6,6 +6,7 @@ from typing import Any, Dict
 class DaemonConfig:
     gpu_id: str = ""  # PCI Bus ID (ex: "0000:03:00.0")
     device_serial_port: str = ""  # Caminho da porta serial (ex: "/dev/ttyUSB0")
+    device_baud_rate: int = 460800  # Taxa de comunicação serial (padrão: 460800 bps)
     layout_file: str = "layouts/default_320x240/layout.yml"
 
     temp_unit: str = "C"  # "C", "°C", "F", "°F", "K"
@@ -14,6 +15,7 @@ class DaemonConfig:
 
     device_poll_interval: int = 1000  # Intervalo de envio serial em ms
     hardware_poll_interval: int = 500  # Intervalo de coleta de hardware em ms
+    screen_rotation: str = ""  # "landscape", "landscape_inverted", "portrait", "portrait_inverted"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

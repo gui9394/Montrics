@@ -14,12 +14,14 @@ montrics_telemetry_32.so: vk_montrics_layer.c
 
 install: all
 	mkdir -p $(USER_INSTALL_DIR)
+	rm -f $(USER_INSTALL_DIR)/pcmon_* $(USER_INSTALL_DIR)/libVkLayer_pcmon*
 	cp montrics_telemetry.so montrics_telemetry.json $(USER_INSTALL_DIR)/
 	cp montrics_telemetry_32.so montrics_telemetry_32.json $(USER_INSTALL_DIR)/
 	@echo "Layers (32 e 64 bits) instaladas em $(USER_INSTALL_DIR) com sucesso!"
 
 install-system: all
 	sudo mkdir -p $(SYSTEM_INSTALL_DIR)
+	sudo rm -f $(SYSTEM_INSTALL_DIR)/pcmon_* $(SYSTEM_INSTALL_DIR)/libVkLayer_pcmon*
 	sudo cp montrics_telemetry.so montrics_telemetry.json $(SYSTEM_INSTALL_DIR)/
 	sudo cp montrics_telemetry_32.so montrics_telemetry_32.json $(SYSTEM_INSTALL_DIR)/
 	@echo "Layers (32 e 64 bits) instaladas em nível de sistema em $(SYSTEM_INSTALL_DIR) com sucesso!"

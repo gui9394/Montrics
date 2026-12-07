@@ -1,0 +1,568 @@
+type: layout_config
+
+screen:
+  width: 240
+  height: 320
+  bg_color: "#000000"
+
+fonts:
+  - id: roboto_bold_18
+    src: "fonts/roboto_bold.ttf"
+    size: 18
+    bpp: 4
+    charset: "default"
+
+  - id: roboto_bold_16
+    src: "fonts/roboto_bold.ttf"
+    size: 16
+    bpp: 4
+    charset: "default"
+
+  - id: roboto_medium_12
+    src: "fonts/roboto_medium.ttf"
+    size: 12
+    bpp: 4
+    charset: "default"
+
+widgets:
+  # =========================================================================
+  # 1. BLOCO CPU (Y = 10px .. 100px)
+  # =========================================================================
+  # Gráfico de Uso da CPU (Escala dinâmica, largura expandida para 134px)
+  - id: cpu_use_chart
+    type: chart
+    x: 10
+    y: 10
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: cpu_use
+        color: "#ED1C24"
+
+  # Gráfico de Clock da CPU (Escala dinâmica)
+  - id: cpu_clock_chart
+    type: chart
+    x: 10
+    y: 10
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: cpu_clock
+        color: "#FF4D4D"
+
+  # Gráfico de Temperatura da CPU (Escala dinâmica)
+  - id: cpu_temp_chart
+    type: chart
+    x: 10
+    y: 10
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: cpu_temp
+        color: "#FFFFFF"
+
+  # Gráfico de Memória RAM (Escala dinâmica)
+  - id: ram_use_chart
+    type: chart
+    x: 10
+    y: 10
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: ram_use
+        color: "#969797"
+
+  - id: cpu_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 37
+    h: 16
+    x: 10
+    y: 85
+
+  # Título CPU sobreposto alinhado na borda do gráfico
+  - id: cpu_title
+    type: label
+    text: CPU
+    font: roboto_bold_18
+    color: "#FFFFFF"
+    x: 10
+    y: 83
+
+  # CPU Uso (%) com bolinha indicadora da cor da linha
+  - id: dot_cpu_use
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 17
+
+  - id: cpu_use_val
+    type: label
+    value: cpu_use
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 12
+
+  - id: cpu_use_unit
+    type: label
+    text: "%"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 15
+
+  # CPU Clock (GHz) com bolinha indicadora da cor da linha
+  - id: dot_cpu_clock
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 39
+
+  - id: cpu_clock_val
+    type: label
+    value: cpu_clock
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 34
+
+  - id: cpu_clock_unit
+    type: label
+    text: GHz
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 37
+
+  # CPU Temperatura (°C) com bolinha indicadora da cor da linha
+  - id: dot_cpu_temp
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 61
+
+  - id: cpu_temp_val
+    type: label
+    value: cpu_temp
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 56
+
+  - id: cpu_temp_unit
+    type: label
+    text: "°C"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 59
+
+  # CPU RAM (GB) com bolinha indicadora da cor da linha
+  - id: dot_ram_use
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 83
+
+  - id: ram_use_val
+    type: label
+    value: ram_use
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 78
+
+  - id: ram_use_unit
+    type: label
+    text: GB
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 81
+
+  # =========================================================================
+  # 2. BLOCO GPU (Y = 115px .. 205px)
+  # =========================================================================
+  # Gráfico de Uso da GPU (Escala dinâmica, largura expandida para 134px)
+  - id: gpu_use_chart
+    type: chart
+    x: 10
+    y: 115
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: gpu_use
+        color: "#ED1C24"
+
+  # Gráfico de Clock da GPU (Escala dinâmica)
+  - id: gpu_clock_chart
+    type: chart
+    x: 10
+    y: 115
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: gpu_clock
+        color: "#FF4D4D"
+
+  # Gráfico de Temperatura da GPU (Escala dinâmica)
+  - id: gpu_temp_chart
+    type: chart
+    x: 10
+    y: 115
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: gpu_temp
+        color: "#FFFFFF"
+
+  # Gráfico de Memória VRAM (Escala dinâmica)
+  - id: vram_use_chart
+    type: chart
+    x: 10
+    y: 115
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: vram_use
+        color: "#969797"
+
+  - id: gpu_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 37
+    h: 16
+    x: 10
+    y: 190
+
+  # Título GPU sobreposto alinhado na borda do gráfico
+  - id: gpu_title
+    type: label
+    text: GPU
+    font: roboto_bold_18
+    color: "#FFFFFF"
+    x: 10
+    y: 188
+
+  # GPU Uso (%) com bolinha indicadora da cor da linha
+  - id: dot_gpu_use
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 122
+
+  - id: gpu_use_val
+    type: label
+    value: gpu_use
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 117
+
+  - id: gpu_use_unit
+    type: label
+    text: "%"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 120
+
+  # GPU Clock (GHz) com bolinha indicadora da cor da linha
+  - id: dot_gpu_clock
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 144
+
+  - id: gpu_clock_val
+    type: label
+    value: gpu_clock
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 139
+
+  - id: gpu_clock_unit
+    type: label
+    text: GHz
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 142
+
+  # GPU Temperatura (°C) com bolinha indicadora da cor da linha
+  - id: dot_gpu_temp
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 166
+
+  - id: gpu_temp_val
+    type: label
+    value: gpu_temp
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 161
+
+  - id: gpu_temp_unit
+    type: label
+    text: "°C"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 164
+
+  # GPU VRAM (GB) com bolinha indicadora da cor da linha
+  - id: dot_vram_use
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 188
+
+  - id: vram_use_val
+    type: label
+    value: vram_use
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 183
+
+  - id: vram_use_unit
+    type: label
+    text: GB
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 186
+
+  # =========================================================================
+  # 3. BLOCO FPS (Y = 220px .. 310px)
+  # =========================================================================
+  # Gráfico de FPS (Largura expandida para 134px)
+  - id: fps_chart
+    type: chart
+    x: 10
+    y: 220
+    w: 134
+    h: 90
+    points: 30
+    auto_scale: true
+    series:
+      - value: fps_out
+        color: "#ED1C24"
+      - value: fps_out_min
+        color: "#FF4D4D"
+      - value: fps_app
+        color: "#FFFFFF"
+        condition: "fg_active"
+      - value: fps_app_min
+        color: "#969797"
+        condition: "fg_active"
+
+  - id: fps_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 35
+    h: 16
+    x: 10
+    y: 295
+
+  # Título FPS sobreposto alinhado na borda do gráfico
+  - id: fps_title
+    type: label
+    text: FPS
+    font: roboto_bold_18
+    color: "#FFFFFF"
+    x: 10
+    y: 293
+
+  # Linha 1: FPS Saída Atual (fps_out) com bolinha indicadora
+  - id: dot_fps_out
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 227
+
+  - id: fps_out_val
+    type: label
+    value: fps_out
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 222
+
+  - id: fps_out_unit
+    type: label
+    text: Now
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 225
+
+  # Linha 2: FPS Saída 1% Low (fps_out_min) com bolinha indicadora
+  - id: dot_fps_out_min
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 249
+
+  - id: fps_out_min_val
+    type: label
+    value: fps_out_min
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 244
+
+  - id: fps_out_min_unit
+    type: label
+    text: Min
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 247
+
+  # Linha 3: FPS Interno / App (fps_app) exibido quando Frame Generation está ativo
+  - id: dot_fps_app
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 271
+    condition: "fg_active"
+
+  - id: fps_app_val
+    type: label
+    value: fps_app
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 266
+    condition: "fg_active"
+
+  - id: fps_app_unit
+    type: label
+    text: iNow
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 269
+    condition: "fg_active"
+
+  # Linha 4: FPS Interno / App 1% Low (fps_app_min) exibido quando Frame Generation está ativo
+  - id: dot_fps_app_min
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 154
+    y: 293
+    condition: "fg_active"
+
+  - id: fps_app_min_val
+    type: label
+    value: fps_app_min
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -38
+    y: 288
+    condition: "fg_active"
+
+  - id: fps_app_min_unit
+    type: label
+    text: iMin
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 206
+    y: 291
+    condition: "fg_active"
