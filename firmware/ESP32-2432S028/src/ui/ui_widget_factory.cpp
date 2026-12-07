@@ -7,20 +7,20 @@
 #include <string.h>
 
 bool UIWidget_BuildLayout(const JsonDocument& doc) {
-    UIImage_CleanIcons();
-    UIFont_CleanFonts();
-
-    // Carrega fontes dinâmicas antes de instanciar os widgets
-    JsonArrayConst fonts_arr = doc["fonts"].as<JsonArrayConst>();
-    if (!fonts_arr.isNull()) {
-        UIFont_LoadFonts(fonts_arr);
-    }
-
+    // Limpa objetos LVGL e bindings antes de liberar buffers de ícones e fontes
     lv_obj_t* scr = lv_scr_act();
     lv_obj_clean(scr);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     UIBinding_Clear();
+    UIImage_CleanIcons();
+    UIFont_CleanFonts();
+
+    // Carrega fontes dinâmicas antes de instanciar os widgets
+    JsonArrayConst fonts_arr = doc["fonts"].as<JsonArrayConst>();
+    if (!fonts_arr.isNull() && !UIFont_LoadFonts(fonts_arr)) {
+        return false;
+    }
 
     const char* bg = doc["screen"]["bg_color"] | doc["bg_color"] | "#000000";
     lv_obj_set_style_bg_color(scr, UI_ParseHexColor(bg, lv_color_black()), 0);
@@ -105,9 +105,17 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
             }
         }
         else if (strcasecmp(type_str, "image") == 0) {
-            lv_obj_t* img = lv_img_create(scr);
-            const lv_img_dsc_t* icon_dsc = UIImage_CreateFromMsgPack(w);
+            bool oom = false;
+            const lv_img_dsc_t* icon_dsc = UIImage_CreateFromMsgPack(w, &oom);
+            if (oom) {
+                lv_obj_clean(scr);
+                UIBinding_Clear();
+                UIImage_CleanIcons();
+                UIFont_CleanFonts();
+                return false;
+            }
 
+            lv_obj_t* img = lv_img_create(scr);
             if (icon_dsc) {
                 lv_img_set_src(img, icon_dsc);
             }

@@ -24,16 +24,17 @@ unsigned long SerialService_GetBaudRate() {
 
 bool SerialService_Update() {
     bool dataUpdated = false;
+    JsonDocument doc;
 
     while (Serial.available() > 0) {
         lastUpdateMillis = millis(); // Mantém o watchdog vivo enquanto houver dados seriais chegando (evita timeout durante envio de layouts grandes)
         uint8_t b = (uint8_t)Serial.read();
 
-        JsonDocument doc;
         if (FrameCodec_ProcessByte(b, doc)) {
             if (PacketDispatcher_ProcessDoc(doc)) {
                 dataUpdated = true;
             }
+            doc.clear();
             lastUpdateMillis = millis();
         }
     }

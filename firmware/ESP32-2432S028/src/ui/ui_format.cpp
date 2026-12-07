@@ -1,29 +1,67 @@
 #include "ui/ui_format.h"
 #include <stdio.h>
+#include <string.h>
+
+static bool format_replace_val(const char* fmt, const char* val_str, char* out, size_t max_len) {
+    if (!fmt || max_len == 0) return false;
+    const char* match = strstr(fmt, "{val}");
+    if (!match) return false;
+
+    size_t out_pos = 0;
+    const char* cursor = fmt;
+    size_t val_len = strlen(val_str);
+
+    while (match && out_pos + 1 < max_len) {
+        size_t chunk_len = (size_t)(match - cursor);
+        size_t copy_chunk = (chunk_len < max_len - 1 - out_pos) ? chunk_len : (max_len - 1 - out_pos);
+        if (copy_chunk > 0) {
+            memcpy(out + out_pos, cursor, copy_chunk);
+            out_pos += copy_chunk;
+        }
+
+        size_t copy_val = (val_len < max_len - 1 - out_pos) ? val_len : (max_len - 1 - out_pos);
+        if (copy_val > 0) {
+            memcpy(out + out_pos, val_str, copy_val);
+            out_pos += copy_val;
+        }
+
+        cursor = match + 5; // strlen("{val}")
+        match = strstr(cursor, "{val}");
+    }
+
+    if (out_pos + 1 < max_len) {
+        size_t tail_len = strlen(cursor);
+        size_t copy_tail = (tail_len < max_len - 1 - out_pos) ? tail_len : (max_len - 1 - out_pos);
+        if (copy_tail > 0) {
+            memcpy(out + out_pos, cursor, copy_tail);
+            out_pos += copy_tail;
+        }
+    }
+
+    out[out_pos] = '\0';
+    return true;
+}
 
 void UI_FormatLabelBool(bool b, const String& format, char* out, size_t max_len) {
     const char* val_str = b ? "ON" : "OFF";
+    const char* fmt = format.c_str();
 
-    if (format.length() == 0) {
+    if (!fmt || fmt[0] == '\0') {
         snprintf(out, max_len, "%s", val_str);
         return;
     }
 
-    int val_idx = format.indexOf("{val}");
-    if (val_idx >= 0) {
-        String res = format;
-        res.replace("{val}", val_str);
-        snprintf(out, max_len, "%s", res.c_str());
+    if (format_replace_val(fmt, val_str, out, max_len)) {
         return;
     }
 
-    if (format.indexOf("%d") >= 0 || format.indexOf("%i") >= 0) {
-        snprintf(out, max_len, format.c_str(), b ? 1 : 0);
+    if (strstr(fmt, "%d") != nullptr || strstr(fmt, "%i") != nullptr) {
+        snprintf(out, max_len, fmt, b ? 1 : 0);
         return;
     }
 
-    if (format.indexOf("%s") >= 0) {
-        snprintf(out, max_len, format.c_str(), val_str);
+    if (strstr(fmt, "%s") != nullptr) {
+        snprintf(out, max_len, fmt, val_str);
         return;
     }
 
@@ -50,34 +88,31 @@ void UI_FormatLabelValue(const JsonVariantConst& v, const String& format, char* 
         snprintf(val_str, sizeof(val_str), "%s", v.as<String>().c_str());
     }
 
-    if (format.length() == 0) {
+    const char* fmt = format.c_str();
+    if (!fmt || fmt[0] == '\0') {
         snprintf(out, max_len, "%s", val_str);
         return;
     }
 
-    // Suporte a substituição de macro "{val}"
-    int val_idx = format.indexOf("{val}");
-    if (val_idx >= 0) {
-        String res = format;
-        res.replace("{val}", val_str);
-        snprintf(out, max_len, "%s", res.c_str());
+    // Suporte a substituição de macro "{val}" sem alocações em heap
+    if (format_replace_val(fmt, val_str, out, max_len)) {
         return;
     }
 
     // Suporte a especificação no estilo printf: %d, %.1f, %s
-    if (format.indexOf('%') >= 0) {
-        if (format.indexOf("%d") >= 0 || format.indexOf("%i") >= 0) {
-            snprintf(out, max_len, format.c_str(), v.as<int>());
+    if (strchr(fmt, '%') != nullptr) {
+        if (strstr(fmt, "%d") != nullptr || strstr(fmt, "%i") != nullptr) {
+            snprintf(out, max_len, fmt, v.as<int>());
             return;
-        } else if (format.indexOf("%f") >= 0 || format.indexOf("%.") >= 0) {
-            snprintf(out, max_len, format.c_str(), v.as<float>());
+        } else if (strstr(fmt, "%f") != nullptr || strstr(fmt, "%.") != nullptr) {
+            snprintf(out, max_len, fmt, v.as<float>());
             return;
-        } else if (format.indexOf("%s") >= 0) {
-            snprintf(out, max_len, format.c_str(), val_str);
+        } else if (strstr(fmt, "%s") != nullptr) {
+            snprintf(out, max_len, fmt, val_str);
             return;
         }
     }
 
-    // Fallback: concatenação simples
+    // Fallback: valor formatado simples
     snprintf(out, max_len, "%s", val_str);
 }

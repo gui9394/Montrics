@@ -14,15 +14,44 @@ O host e o firmware SHALL trocar mensagens serializadas em MessagePack precedida
 - **THEN** o payload é desserializado com `deserializeMsgPack` e despachado para `PacketDispatcher_ProcessDoc`
 
 ### Requirement: Handshake e fallback de baud rate
-O `SerialDevice` SHALL conectar na taxa configurada (`device_baud_rate`, padrão `460800` bps), enviar `device_search` e tentar fallback automático para `115200` bps se não houver resposta.
+O serviço SHALL conectar na taxa configurada (`device_baud_rate`, padrão `460800` bps), enviar `device_search`, tratar erros de decodificação de frame durante mismatch de taxa, tentar fallback automático para `115200` bps quando não houver resposta válida e só prosseguir para envio de `config` e `layout_config` após receber `device_info` válido.
 
 #### Scenario: Dispositivo operando em firmware legado de 115200 bps
-- **WHEN** não há resposta ao `device_search` na taxa primária diferente de `115200`
-- **THEN** o host reconfigura a porta para `115200` bps e reenvia `device_search`
+- **WHEN** não há resposta válida ou ocorre erro de decodificação na taxa primária diferente de `115200`
+- **THEN** o host limpa o buffer de entrada, reconfigura a porta para `115200` bps e reenvia `device_search`
+
+#### Scenario: Handshake sem resposta após fallback
+- **WHEN** nem a taxa primária nem `115200` bps retornam um `device_info` válido
+- **THEN** o host aborta a inicialização da sessão, fecha a porta serial e tenta novamente no ciclo seguinte sem enviar `layout_config`
+
+### Requirement: Porta serial fixa via configuração
+O serviço SHALL exigir que `device_serial_port` esteja informado em `config.toml` e conectar exclusivamente à porta configurada, sem realizar varredura ou auto-descoberta de outras portas seriais do sistema.
+
+#### Scenario: Porta configurada vazia
+- **WHEN** `device_serial_port` está vazio na configuração
+- **THEN** o serviço registra aviso orientando o preenchimento de `device_serial_port` e não tenta abrir ou sondar outras portas seriais
+
+### Requirement: Validação de limite de tamanho do payload de layout
+Antes de transmitir `layout_config` pela serial, o serviço SHALL verificar se o frame serializado cabe no buffer máximo suportado pelo firmware (`49152` bytes de payload).
+
+#### Scenario: Payload de layout excede o limite do firmware
+- **WHEN** o frame de `layout_config` gerado ultrapassa `49152` bytes
+- **THEN** o serviço registra erro explícito de limite excedido e não transmite um frame truncado ou inválido ao dispositivo
 
 ### Requirement: Configuração dinâmica de rotação e watchdog de inatividade
-O firmware SHALL responder a `config` com `screen.rotation` (`landscape`, `landscape_inverted`, `portrait`, `portrait_inverted`) aplicando imediatamente via hardware e persistindo em NVS quando `save` for verdadeiro, entrando em modo *sleep* após 2 segundos sem tráfego serial.
+O firmware SHALL responder a `config` com `screen.rotation` (`landscape`, `landscape_inverted`, `portrait`, `portrait_inverted`) aplicando imediatamente via hardware, persistindo em NVS quando `save` for verdadeiro e realinhando os widgets já carregados na tela sem manter cópia duplicada do documento de layout em RAM; após 2 segundos sem tráfego serial, o firmware SHALL entrar em modo *sleep* preservando a árvore LVGL carregada para retomada imediata ao receber `wake` ou novos pacotes `data`.
 
 #### Scenario: Timeout de inatividade no ESP32
 - **WHEN** a tela de splash inicial já terminou e nenhum dado serial chega por mais de `2000` ms
-- **THEN** o firmware chama `UI_Sleep()`, desliga o backlight e limpa a GRAM do display
+- **THEN** o firmware chama `UI_Sleep()`, desliga o backlight, limpa a GRAM física do display e, ao receber novo pacote `data` ou `wake`, reativa o backlight e atualiza a árvore LVGL existente sem reconstruir o layout a partir de um cache JSON duplicado
+
+#### Scenario: Mudança de rotação com layout já carregado
+- **WHEN** o firmware recebe `config` alterando `screen.rotation` enquanto um layout já está ativo na tela
+- **THEN** o firmware atualiza a rotação do driver de display, realinha os widgets existentes e invalida a tela sem exigir cópia residente do `JsonDocument` do layout
+
+### Requirement: Sinalização explícita de falha de alocação no `layout_ack`
+Quando o carregamento de fontes, ícones ou widgets de `layout_config` falhar por memória insuficiente no ESP32, o firmware SHALL retornar `status: "error"` com `message` descritiva e `free_heap` no pacote `layout_ack`.
+
+#### Scenario: Falha ao alocar buffer de fonte ou ícone durante `layout_config`
+- **WHEN** a alocação de memória para uma fonte dinâmica ou ícone retorna erro durante o processamento de `layout_config`
+- **THEN** o firmware aborta a carga parcial ou sinaliza `status: "error"` e `message` no `layout_ack` enviado ao host

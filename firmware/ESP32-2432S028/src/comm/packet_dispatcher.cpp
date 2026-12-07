@@ -112,17 +112,16 @@ bool PacketDispatcher_ProcessDoc(const JsonDocument& doc) {
             ok = UI_LoadLayout(doc);
             UI_Unlock();
         }
-        PacketDispatcher_SendLayoutAck(ok, count);
+        PacketDispatcher_SendLayoutAck(
+            ok,
+            count,
+            ok ? nullptr : "Failed to load layout (out of memory or invalid widgets)"
+        );
     }
     else if (strcmp(type, "data") == 0) {
         if (UI_TryLock(50)) {
             if (!UI_HasLayout()) {
-                if (UI_RestoreLayout()) {
-                    UI_UpdateData(doc);
-                    dataUpdated = true;
-                } else {
-                    PacketDispatcher_SendDeviceInfo();
-                }
+                PacketDispatcher_SendDeviceInfo();
             } else {
                 UI_UpdateData(doc);
                 dataUpdated = true;

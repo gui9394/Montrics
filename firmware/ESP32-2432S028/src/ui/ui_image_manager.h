@@ -10,6 +10,6 @@ struct DynamicIcon {
 };
 
 void UIImage_CleanIcons();
-const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w);
+const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w, bool* out_oom = nullptr);
 
 #endif // UI_IMAGE_MANAGER_H

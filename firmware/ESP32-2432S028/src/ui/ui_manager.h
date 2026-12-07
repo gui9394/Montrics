@@ -26,7 +26,6 @@ void UI_OnRotationChanged();
 
 // Carregamento de Layout e Aplicação de Dados
 bool UI_LoadLayout(const JsonDocument& doc);
-bool UI_RestoreLayout();
 void UI_UpdateData(const JsonDocument& doc);
 bool UI_HasLayout();
 

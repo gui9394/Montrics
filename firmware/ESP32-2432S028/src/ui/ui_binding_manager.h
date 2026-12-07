@@ -37,6 +37,8 @@ struct ChartScaleTracker {
     int y_min;
     int y_max;
     std::vector<int> history;
+    size_t head = 0;
+    size_t count = 0;
 };
 
 void UIBinding_Clear();

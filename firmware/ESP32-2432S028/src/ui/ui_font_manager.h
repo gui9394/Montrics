@@ -28,7 +28,7 @@ struct DynamicFontInfo {
     lv_font_t font;
 };
 
-void UIFont_LoadFonts(const JsonArrayConst& fonts_arr);
+bool UIFont_LoadFonts(const JsonArrayConst& fonts_arr);
 void UIFont_CleanFonts();
 const lv_font_t* UIFont_GetByName(const char* font_name);
 

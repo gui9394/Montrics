@@ -1,4 +1,5 @@
 #include "ui/ui_font_manager.h"
+#include <new>
 #include <string.h>
 #include <stdlib.h>
 
@@ -74,10 +75,10 @@ void UIFont_CleanFonts() {
     g_dynamic_fonts.clear();
 }
 
-void UIFont_LoadFonts(const JsonArrayConst& fonts_arr) {
+bool UIFont_LoadFonts(const JsonArrayConst& fonts_arr) {
     UIFont_CleanFonts();
 
-    if (fonts_arr.isNull()) return;
+    if (fonts_arr.isNull()) return true;
 
     for (JsonObjectConst f : fonts_arr) {
         const char* font_id = f["id"] | f["name"] | "";
@@ -91,12 +92,12 @@ void UIFont_LoadFonts(const JsonArrayConst& fonts_arr) {
                 size_t count = dsc_bin.size() / sizeof(DynamicGlyphDsc);
                 DynamicGlyphDsc* glyphs_buf = (DynamicGlyphDsc*)malloc(dsc_bin.size());
                 uint8_t* bmp_buf = (uint8_t*)malloc(bmp_bin.size());
+                DynamicFontInfo* info = (glyphs_buf && bmp_buf) ? new (std::nothrow) DynamicFontInfo() : nullptr;
 
-                if (glyphs_buf && bmp_buf) {
+                if (glyphs_buf && bmp_buf && info) {
                     memcpy(glyphs_buf, dsc_bin.data(), dsc_bin.size());
                     memcpy(bmp_buf, bmp_bin.data(), bmp_bin.size());
 
-                    DynamicFontInfo* info = new DynamicFontInfo();
                     info->name = String(font_id);
                     info->glyphs = glyphs_buf;
                     info->glyph_count = count;
@@ -116,10 +117,15 @@ void UIFont_LoadFonts(const JsonArrayConst& fonts_arr) {
                 } else {
                     if (glyphs_buf) free(glyphs_buf);
                     if (bmp_buf) free(bmp_buf);
+                    if (info) delete info;
+                    UIFont_CleanFonts();
+                    return false;
                 }
             }
         }
     }
+
+    return true;
 }
 
 const lv_font_t* UIFont_GetByName(const char* font_name) {
@@ -143,5 +149,5 @@ const lv_font_t* UIFont_GetByName(const char* font_name) {
         return &g_dynamic_fonts[0]->font;
     }
 
-    return nullptr;
+    return &lv_font_montserrat_10;
 }

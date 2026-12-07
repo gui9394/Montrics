@@ -38,6 +38,14 @@ void UIBinding_RegisterCondition(lv_obj_t* obj, const JsonObjectConst& w) {
 int UIBinding_RegisterChart(const ChartScaleTracker& tracker) {
     int idx = (int)g_charts.size();
     g_charts.push_back(tracker);
+    ChartScaleTracker& stored = g_charts.back();
+    stored.head = 0;
+    stored.count = 0;
+    if (stored.auto_scale && stored.points > 0) {
+        stored.history.assign((size_t)(stored.points * 2), 0);
+    } else {
+        stored.history.clear();
+    }
     return idx;
 }
 
@@ -92,16 +100,17 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
 
             if (!series_hidden && bind.chart_index >= 0 && bind.chart_index < (int)g_charts.size()) {
                 ChartScaleTracker& ct = g_charts[bind.chart_index];
-                if (ct.auto_scale) {
+                if (ct.auto_scale && !ct.history.empty()) {
                     if (num_val > 0) {
-                        ct.history.push_back(num_val);
-                        if ((int)ct.history.size() > ct.points * 2) {
-                            ct.history.erase(ct.history.begin());
+                        ct.history[ct.head] = num_val;
+                        ct.head = (ct.head + 1) % ct.history.size();
+                        if (ct.count < ct.history.size()) {
+                            ct.count++;
                         }
 
                         int current_max = ct.y_max;
-                        for (int h_val : ct.history) {
-                            if (h_val > current_max) current_max = h_val;
+                        for (size_t i = 0; i < ct.count; i++) {
+                            if (ct.history[i] > current_max) current_max = ct.history[i];
                         }
                         int step = 20;
                         if (current_max <= 20) step = 4;

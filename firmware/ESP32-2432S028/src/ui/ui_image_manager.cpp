@@ -20,7 +20,9 @@ void UIImage_CleanIcons() {
     g_dynamic_icons.clear();
 }
 
-const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w) {
+const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w, bool* out_oom) {
+    if (out_oom) *out_oom = false;
+
     if (!w["data"].is<ArduinoJson::MsgPackBinary>()) {
         return nullptr;
     }
@@ -46,6 +48,7 @@ const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w) {
 
     uint8_t* pixel_buf = (uint8_t*)malloc(bin.size());
     if (!pixel_buf) {
+        if (out_oom) *out_oom = true;
         return nullptr;
     }
 
@@ -53,6 +56,7 @@ const lv_img_dsc_t* UIImage_CreateFromMsgPack(const JsonObjectConst& w) {
     lv_img_dsc_t* dsc = (lv_img_dsc_t*)malloc(sizeof(lv_img_dsc_t));
     if (!dsc) {
         free(pixel_buf);
+        if (out_oom) *out_oom = true;
         return nullptr;
     }
 

@@ -23,3 +23,14 @@ O serviço SHALL converter temperatura (`C`/`°C`, `F`/`°F`, `K`), memória (`G
 #### Scenario: Conversão de unidades configuradas
 - **WHEN** `temp_unit = "F"`, `mem_unit = "MB"` e `freq_unit = "GHz"` estão configurados
 - **THEN** o payload `data` enviado ao display contém valores convertidos para Fahrenheit (inteiro arredondado), Megabytes (1 casa decimal) e Gigahertz (2 casas decimais)
+
+### Requirement: Seleção configurável da fonte de telemetria de quadros
+O sistema SHALL suportar a configuração `frame_source` em `config.toml` aceitando os valores `"vulkan"` (padrão) e `"mangohud"`.
+
+#### Scenario: Uso de valor padrão quando `frame_source` está ausente
+- **WHEN** `config.toml` não define `frame_source`
+- **THEN** o daemon assume `frame_source = "vulkan"`
+
+#### Scenario: Seleção explícita de MangoHud
+- **WHEN** `config.toml` define `frame_source = "mangohud"`
+- **THEN** o daemon carrega a configuração preservando `"mangohud"` como fonte ativa de quadros
