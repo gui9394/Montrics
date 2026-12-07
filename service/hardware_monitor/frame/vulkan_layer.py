@@ -32,6 +32,7 @@ class VulkanFrameMonitor(FrameMonitor):
         self.fg_active = False
 
         self.last_update = time.time()
+        self._lock = threading.Lock()
         if port is not None:
             self.port = port
         else:
@@ -57,10 +58,13 @@ class VulkanFrameMonitor(FrameMonitor):
                 self.sock.close()
             except Exception:
                 pass
+        if self.thread and self.thread.is_alive():
+            self.thread.join(timeout=1.5)
 
     def _bind_socket(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.settimeout(0.5)
         try:
             self.sock.bind(("127.0.0.1", self.port))
             logger.info("Successfully bound to Vulkan UDP port %d", self.port)
@@ -105,35 +109,45 @@ class VulkanFrameMonitor(FrameMonitor):
                 raw_str = data.decode("utf-8", errors="replace").strip()
                 payload = self._parse_payload(raw_str)
 
-                self.fps_app = int(self._parse_number(payload.get("fps_app"), 0))
-                self.fps_app_min = int(self._parse_number(payload.get("fps_app_min"), -1))
-                self.ft_app = self._parse_number(payload.get("ft_app"), 0.0)
+                fps_app = int(self._parse_number(payload.get("fps_app"), 0))
+                fps_app_min = int(self._parse_number(payload.get("fps_app_min"), -1))
+                ft_app = self._parse_number(payload.get("ft_app"), 0.0)
 
-                self.fps_out = int(self._parse_number(payload.get("fps_out"), 0))
-                self.fps_out_min = int(self._parse_number(payload.get("fps_out_min"), -1))
-                self.ft_out = self._parse_number(payload.get("ft_out"), 0.0)
+                fps_out = int(self._parse_number(payload.get("fps_out"), 0))
+                fps_out_min = int(self._parse_number(payload.get("fps_out_min"), -1))
+                ft_out = self._parse_number(payload.get("ft_out"), 0.0)
 
                 fg_raw = payload.get("fg_active")
                 if fg_raw is not None:
                     if isinstance(fg_raw, str):
-                        self.fg_active = fg_raw.lower() in ("true", "1")
+                        fg_active = fg_raw.lower() in ("true", "1")
                     else:
-                        self.fg_active = bool(fg_raw)
+                        fg_active = bool(fg_raw)
                 else:
                     # Robust fallback calculation matching layer logic
-                    self.fg_active = (
-                        (self.fps_out >= self.fps_app + 8 and self.fps_out >= int(self.fps_app * 1.35))
-                        if self.fps_app > 0
+                    fg_active = (
+                        (fps_out >= fps_app + 8 and fps_out >= int(fps_app * 1.35))
+                        if fps_app > 0
                         else False
                     )
 
-                self.last_update = time.time()
+                with self._lock:
+                    self.fps_app = fps_app
+                    self.fps_app_min = fps_app_min
+                    self.ft_app = ft_app
+                    self.fps_out = fps_out
+                    self.fps_out_min = fps_out_min
+                    self.ft_out = ft_out
+                    self.fg_active = fg_active
+                    self.last_update = time.time()
+            except (TimeoutError, socket.timeout):
+                continue
             except Exception as e:
                 if self._running:
                     logger.warning("Error receiving Vulkan telemetry payload: %s", e)
                     time.sleep(0.05)
 
-    def _check_timeout(self):
+    def _check_timeout_locked(self):
         if time.time() - self.last_update > 2.0:
             if self.fps_app != 0 or self.fps_out != 0:
                 logger.debug("Vulkan telemetry timeout (> 2.0s without data). Resetting frame metrics to 0.")
@@ -146,14 +160,19 @@ class VulkanFrameMonitor(FrameMonitor):
             self.ft_out = 0.0
             self.fg_active = False
 
+    def _check_timeout(self):
+        with self._lock:
+            self._check_timeout_locked()
+
     def get_telemetry(self) -> FrameTelemetry:
-        self._check_timeout()
-        return FrameTelemetry(
-            fps_app=self.fps_app,
-            fps_app_min=self.fps_app_min,
-            ft_app=self.ft_app,
-            fps_out=self.fps_out,
-            fps_out_min=self.fps_out_min,
-            ft_out=self.ft_out,
-            fg_active=self.fg_active,
-        )
+        with self._lock:
+            self._check_timeout_locked()
+            return FrameTelemetry(
+                fps_app=self.fps_app,
+                fps_app_min=self.fps_app_min,
+                ft_app=self.ft_app,
+                fps_out=self.fps_out,
+                fps_out_min=self.fps_out_min,
+                ft_out=self.ft_out,
+                fg_active=self.fg_active,
+            )

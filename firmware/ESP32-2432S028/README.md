@@ -35,9 +35,12 @@ Este diretório contém o código-fonte do firmware de monitoramento para a plac
 
 ## Compilação e Instalação
 
-1. Abra a pasta `firmware/ESP32-2432S028` no VS Code com a extensão do **PlatformIO** instalada.
-2. Certifique-se de que a placa está conectada via USB.
-3. No painel do PlatformIO, clique em `Build` e depois em `Upload`.
+1. Abra o repositório no **DevContainer** (que já inclui PlatformIO CLI e extensão `platformio.platformio-ide`) ou abra a pasta `firmware/ESP32-2432S028` no VS Code com a extensão **PlatformIO**.
+2. Para apenas compilar via CLI dentro do DevContainer:
+   ```bash
+   pio run -d firmware/ESP32-2432S028
+   ```
+3. Para gravar na placa via USB dentro do DevContainer, conecte o ESP32, adicione `"--device=/dev/ttyUSB0"` em `runArgs` no `.devcontainer/devcontainer.json` e execute `pio run -d firmware/ESP32-2432S028 -t upload` (ou clique em `Build` e `Upload` no painel do PlatformIO).
 4. O `platformio.ini` já está configurado com as dependências necessárias e a velocidade de comunicação adequada (460800 bps).
 
 ## Estrutura do Código Modular

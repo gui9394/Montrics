@@ -13,8 +13,25 @@
 #include <pthread.h>
 #include <math.h>
 
+static int debug_logging_state = -1;
+
+static bool is_debug_logging_enabled()
+{
+    if (debug_logging_state < 0)
+    {
+        const char *env = getenv("MONTRICS_LAYER_DEBUG");
+        debug_logging_state = (env && strcmp(env, "1") == 0) ? 1 : 0;
+    }
+    return debug_logging_state == 1;
+}
+
 static void log_msg(const char *format, ...)
 {
+    if (!is_debug_logging_enabled())
+    {
+        return;
+    }
+
     char log_path[512];
     const char *home = getenv("HOME");
     if (home)
@@ -118,10 +135,10 @@ static void init_network()
     }
 }
 
-static void send_telemetry_locked()
+static bool send_telemetry_locked(char *debug_copy, size_t debug_copy_size)
 {
     if (udp_socket < 0)
-        return;
+        return false;
 
     int fps_a = (current_fps_app > 0) ? current_fps_app : current_fps_out;
     int fps_a_min = (current_fps_app_min >= 0) ? current_fps_app_min : current_fps_out_min;
@@ -146,7 +163,13 @@ static void send_telemetry_locked()
              current_fg_active ? "true" : "false");
 
     sendto(udp_socket, buffer, strlen(buffer), 0, (struct sockaddr *)&server_addr, sizeof(server_addr));
-    log_msg("Sent telemetry: %s to port %d", buffer, target_port);
+
+    if (debug_copy && debug_copy_size > 0 && is_debug_logging_enabled())
+    {
+        snprintf(debug_copy, debug_copy_size, "%s", buffer);
+        return true;
+    }
+    return false;
 }
 
 static int calc_1pct_low(double *samples, int count, int default_fps)
@@ -248,6 +271,10 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
     double window_elapsed = (current_time.tv_sec - window_start_time.tv_sec) +
                             (current_time.tv_nsec - window_start_time.tv_nsec) / 1e9;
 
+    char debug_payload[256];
+    bool has_debug_payload = false;
+    int log_port = 0;
+
     if (window_elapsed >= 1.0)
     {
         int calc_fps_out = (int)round(window_out_frames / window_elapsed);
@@ -305,7 +332,8 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
             fg_consecutive_misses = 0;
         }
 
-        send_telemetry_locked();
+        has_debug_payload = send_telemetry_locked(debug_payload, sizeof(debug_payload));
+        log_port = target_port;
 
         // Reset unified window counters
         window_app_frames = 0;
@@ -316,6 +344,11 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
     }
 
     pthread_mutex_unlock(&g_telemetry_mutex);
+
+    if (has_debug_payload)
+    {
+        log_msg("Sent telemetry: %s to port %d", debug_payload, log_port);
+    }
 
     if (next_vkQueuePresentKHR)
         return next_vkQueuePresentKHR(queue, pPresentInfo);

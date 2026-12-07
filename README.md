@@ -51,7 +51,7 @@ flowchart LR
 1. **Firmware Embarcado ([`firmware/ESP32-2432S028`](firmware/ESP32-2432S028)):**
    Firmware desenvolvido em C++ com PlatformIO, TFT_eSPI e LVGL 8. Responsável por responder ao handshake de busca, instanciar dinamicamente os widgets do layout e manter o display atualizado sem bloqueios.
 2. **Serviço Host Daemon ([`service`](service)):**
-   Aplicativo em segundo plano em Python gerenciado via Poetry. Responsável pela descoberta automática da porta serial do display, coleta contínua dos sensores de hardware e envio periódico dos pacotes.
+   Aplicativo em segundo plano em Python gerenciado via Poetry. Responsável pela conexão na porta serial configurada em `config.toml` (`device_serial_port`), coleta contínua dos sensores de hardware e envio periódico dos pacotes.
    > [!NOTE]
    > Os detalhes da arquitetura interna e implementação dos módulos do serviço serão disponibilizados em documentação específica dedicada.
 3. **Vulkan Layer ([`vulkan_layer`](vulkan_layer)):**
@@ -103,6 +103,25 @@ sequenceDiagram
 
 ## Primeiros Passos
 
+### Ambiente de Desenvolvimento Isolado (DevContainer + Podman Rootless)
+
+Para manter o host livre de dependências de desenvolvimento (`gcc-multilib`, `libvulkan-dev`, Poetry e PlatformIO), o projeto inclui [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) e [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) pré-configurados para **Podman rootless** (`--userns=keep-id`, `--security-opt=label=disable`, `--group-add=keep-groups`):
+
+```bash
+# Dentro do DevContainer, você pode compilar e testar todos os módulos:
+./vulkan_layer/install.sh --build-only          # Compila Vulkan Layer (64 e 32 bits)
+poetry -C service run pytest tests              # Executa a suíte de testes do serviço
+pio run -d firmware/ESP32-2432S028              # Compila o firmware do ESP32
+```
+
+- **Upload USB Serial (`pio run -t upload`):** Para evitar falha ao iniciar o container quando a placa não estiver plugada, nenhum `--device` fica fixo por padrão. Quando for gravar no ESP32 dentro do container, conecte a placa e adicione `"--device=/dev/ttyUSB0"` em `runArgs` no [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) (ou faça o upload usando a porta mapeada).
+- **Instalação da Vulkan Layer no Host:** Após compilar os binários `.so` dentro do DevContainer com `--build-only`, instale-os no host sem precisar de compiladores locais:
+  ```bash
+  ./vulkan_layer/install.sh --install-only
+  ```
+
+---
+
 ### 1. Gravação do Firmware no ESP32
 
 O firmware é desenvolvido com o **PlatformIO**:
@@ -124,9 +143,11 @@ Para jogos e benchmarks no Linux:
 
 ```bash
 cd vulkan_layer
-./install.sh
+./install.sh                  # Compila (direto em container ou via toolbox) e instala
+./install.sh --build-only     # Apenas compila no DevContainer
+./install.sh --install-only   # Apenas copia .so/.json já compilados para o host
 ```
-O script compilará a biblioteca de telemetria e a registrará nos diretórios de camadas implícitas do Vulkan (incluindo compatibilidade com jogos nativos e Steam Flatpak).
+O script compilará a biblioteca de telemetria (64 e 32 bits) e a registrará nos diretórios de camadas implícitas do Vulkan (incluindo compatibilidade com jogos nativos e Steam Flatpak).
 
 ---
 
@@ -140,7 +161,7 @@ poetry install
 poetry run python daemon.py
 ```
 
-O daemon fará a varredura das portas seriais, realizará o handshake com o display Montrics, enviará o layout configurado e iniciará o envio das leituras de hardware.
+O daemon lerá as configurações de `~/.config/Montrics/config.toml` (criando o arquivo padrão na primeira execução, onde você deve informar `device_serial_port` e pode escolher `frame_source = "vulkan"` ou `"mangohud"`), realizará o handshake com o display Montrics, enviará o layout configurado e iniciará o envio das leituras de hardware. Para diagnóstico da camada Vulkan em arquivo (`~/montrics_layer.log`), defina `MONTRICS_LAYER_DEBUG=1`.
 
 ---
 

@@ -16,6 +16,7 @@ class DaemonConfig:
     device_poll_interval: int = 1000  # Intervalo de envio serial em ms
     hardware_poll_interval: int = 500  # Intervalo de coleta de hardware em ms
     screen_rotation: str = ""  # "landscape", "landscape_inverted", "portrait", "portrait_inverted"
+    frame_source: str = "vulkan"  # "vulkan" ou "mangohud"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

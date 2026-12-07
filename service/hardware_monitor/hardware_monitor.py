@@ -28,7 +28,7 @@ class HardwareMonitor:
         self.config = config
         self.cpu = CpuMonitor()
         self.gpu = GpuMonitor(config)
-        self.frame = frame_monitor or VulkanFrameMonitor()
+        self.frame = frame_monitor or self._create_frame_monitor()
         logger.info("Initialized HardwareMonitor with %s", self.frame.__class__.__name__)
 
         self.poll_interval = float(self.config.hardware_poll_interval) / 1000.0
@@ -40,6 +40,14 @@ class HardwareMonitor:
         self._running = False
         self._thread: Optional[threading.Thread] = None
         logger.info("Initialized HardwareMonitor composite provider (hardware_poll_interval=%.2fs).", self.poll_interval)
+
+    def _create_frame_monitor(self) -> FrameMonitor:
+        source = (getattr(self.config, "frame_source", "vulkan") or "vulkan").strip().lower()
+        if source == "mangohud":
+            return MangoHudFrameMonitor()
+        if source != "vulkan":
+            logger.warning("Unknown frame_source '%s'. Falling back to 'vulkan'.", source)
+        return VulkanFrameMonitor()
 
     def start(self):
         if not self._running:
@@ -55,6 +63,8 @@ class HardwareMonitor:
         self._running = False
         if self._thread:
             self._thread.join(timeout=2.0)
+        if hasattr(self.frame, "stop"):
+            self.frame.stop()
 
     def _fetch_telemetry(self) -> Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry]:
         return (

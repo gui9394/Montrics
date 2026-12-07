@@ -128,8 +128,49 @@ class TestVulkanFrameMonitor(unittest.TestCase):
 
     def test_hardware_monitor_default_provider(self):
         config = DaemonConfig()
+        self.assertEqual(config.frame_source, "vulkan")
         hw_mon = HardwareMonitor(config, frame_monitor=self.monitor)
         self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
+
+    def test_hardware_monitor_unknown_frame_source_falls_back_to_vulkan(self):
+        os.environ["MONTRICS_LAYER_PORT"] = "19882"
+        try:
+            config = DaemonConfig(frame_source="invalid_source")
+            hw_mon = HardwareMonitor(config)
+            self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
+            hw_mon.stop()
+        finally:
+            del os.environ["MONTRICS_LAYER_PORT"]
+
+    def test_concurrent_udp_updates_and_reads_are_thread_safe(self):
+        import threading
+
+        errors = []
+
+        def reader():
+            try:
+                for _ in range(50):
+                    t = self.monitor.get_telemetry()
+                    self.assertIsInstance(t.fps_app, int)
+                    self.assertIsInstance(t.fg_active, bool)
+                    time.sleep(0.002)
+            except Exception as exc:
+                errors.append(exc)
+
+        t_reader = threading.Thread(target=reader)
+        t_reader.start()
+        for i in range(1, 25):
+            self._send_payload({
+                "fps_app": 60 + i,
+                "fps_app_min": 50 + i,
+                "ft_app": 1000.0 / (60 + i),
+                "fps_out": 120 + i,
+                "fps_out_min": 100 + i,
+                "ft_out": 1000.0 / (120 + i),
+                "fg_active": True,
+            })
+        t_reader.join(timeout=3.0)
+        self.assertEqual(errors, [])
 
     def test_env_var_port_override(self):
         os.environ["MONTRICS_LAYER_PORT"] = "9999"

@@ -8,12 +8,65 @@ INSTALL_DIR="$HOME/.local/share/vulkan/implicit_layer.d"
 STEAM_FLATPAK_DIR="$HOME/.var/app/com.valvesoftware.Steam/.local/share/vulkan/implicit_layer.d"
 TOOLBOX_CONTAINER="${TOOLBOX_CONTAINER:-tbx-antigravity}"
 
-echo "==> Compilando a Vulkan Layer no container Toolbox ($TOOLBOX_CONTAINER)..."
-if command -v toolbox &> /dev/null; then
-    toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR" clean
-    toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR"
-else
-    echo "Erro: comando 'toolbox' não encontrado no sistema."
+BUILD_ONLY=false
+INSTALL_ONLY=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --build-only)
+            BUILD_ONLY=true
+            ;;
+        --install-only)
+            INSTALL_ONLY=true
+            ;;
+        -h|--help)
+            echo "Uso: $0 [--build-only | --install-only]"
+            echo "  --build-only    Apenas compila montrics_telemetry*.so via make."
+            echo "  --install-only  Apenas instala os binarios .so e JSONs ja compilados no host."
+            exit 0
+            ;;
+        *)
+            echo "Erro: argumento desconhecido '$arg'. Use --help."
+            exit 1
+            ;;
+    esac
+done
+
+if [ "$BUILD_ONLY" = true ] && [ "$INSTALL_ONLY" = true ]; then
+    echo "Erro: --build-only e --install-only são mutuamente exclusivos."
+    exit 1
+fi
+
+run_build() {
+    if [ -f "/.dockerenv" ] || [ -f "/run/.containerenv" ]; then
+        echo "==> Ambiente de container detectado. Compilando Vulkan Layer diretamente via make..."
+        make -C "$SCRIPT_DIR" clean
+        make -C "$SCRIPT_DIR"
+    elif command -v toolbox &> /dev/null; then
+        echo "==> Compilando a Vulkan Layer no container Toolbox ($TOOLBOX_CONTAINER)..."
+        toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR" clean
+        toolbox run -c "$TOOLBOX_CONTAINER" make -C "$SCRIPT_DIR"
+    elif command -v make &> /dev/null; then
+        echo "==> Compilando Vulkan Layer diretamente via make..."
+        make -C "$SCRIPT_DIR" clean
+        make -C "$SCRIPT_DIR"
+    else
+        echo "Erro: nem 'make' nem 'toolbox' encontrados. Execute o build dentro do DevContainer (--build-only) e depois rode '$0 --install-only' no host."
+        exit 1
+    fi
+}
+
+if [ "$INSTALL_ONLY" = false ]; then
+    run_build
+fi
+
+if [ "$BUILD_ONLY" = true ]; then
+    echo "==> Build concluído (--build-only)."
+    exit 0
+fi
+
+if [ ! -f "$SCRIPT_DIR/montrics_telemetry.so" ]; then
+    echo "Erro: '$SCRIPT_DIR/montrics_telemetry.so' não encontrado. Compile antes (ex.: dentro do DevContainer com '$0 --build-only')."
     exit 1
 fi
 

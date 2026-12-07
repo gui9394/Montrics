@@ -30,6 +30,7 @@ class MangoHudFrameMonitor(FrameMonitor):
         self.fg_active = False
 
         self.last_update = time.time()
+        self._lock = threading.Lock()
         self.custom_socket_path = socket_path
 
         self._running = True
@@ -41,6 +42,8 @@ class MangoHudFrameMonitor(FrameMonitor):
 
     def stop(self):
         self._running = False
+        if self.thread and self.thread.is_alive():
+            self.thread.join(timeout=1.5)
 
     def _find_mango_socket(self) -> Optional[str]:
         if self.custom_socket_path and os.path.exists(self.custom_socket_path) and not os.path.isdir(self.custom_socket_path):
@@ -192,17 +195,18 @@ class MangoHudFrameMonitor(FrameMonitor):
         fps_out_min: int = -1,
         fg_active: bool = False,
     ):
-        self.fps_app = fps_app
-        self.ft_app = ft_app
-        self.fps_app_min = fps_app_min
+        with self._lock:
+            self.fps_app = fps_app
+            self.ft_app = ft_app
+            self.fps_app_min = fps_app_min
 
-        # If fps_out is not separately provided, default to fps_app
-        self.fps_out = fps_out if fps_out > 0 else fps_app
-        self.ft_out = ft_out if ft_out > 0.0 else ft_app
-        self.fps_out_min = fps_out_min if fps_out_min >= 0 else fps_app_min
-        self.fg_active = fg_active
+            # If fps_out is not separately provided, default to fps_app
+            self.fps_out = fps_out if fps_out > 0 else fps_app
+            self.ft_out = ft_out if ft_out > 0.0 else ft_app
+            self.fps_out_min = fps_out_min if fps_out_min >= 0 else fps_app_min
+            self.fg_active = fg_active
 
-        self.last_update = time.time()
+            self.last_update = time.time()
 
     def _monitor_loop(self):
         logger.info("MangoHud telemetry background monitor loop started.")
@@ -220,7 +224,7 @@ class MangoHudFrameMonitor(FrameMonitor):
 
             time.sleep(0.5)
 
-    def _check_timeout(self):
+    def _check_timeout_locked(self):
         if time.time() - self.last_update > 2.0:
             if self.fps_app != 0 or self.fps_out != 0:
                 logger.debug("MangoHud telemetry timeout (> 2.0s without data). Resetting frame metrics to 0.")
@@ -233,14 +237,19 @@ class MangoHudFrameMonitor(FrameMonitor):
             self.ft_out = 0.0
             self.fg_active = False
 
+    def _check_timeout(self):
+        with self._lock:
+            self._check_timeout_locked()
+
     def get_telemetry(self) -> FrameTelemetry:
-        self._check_timeout()
-        return FrameTelemetry(
-            fps_app=self.fps_app,
-            fps_app_min=self.fps_app_min,
-            ft_app=self.ft_app,
-            fps_out=self.fps_out,
-            fps_out_min=self.fps_out_min,
-            ft_out=self.ft_out,
-            fg_active=self.fg_active,
-        )
+        with self._lock:
+            self._check_timeout_locked()
+            return FrameTelemetry(
+                fps_app=self.fps_app,
+                fps_app_min=self.fps_app_min,
+                ft_app=self.ft_app,
+                fps_out=self.fps_out,
+                fps_out_min=self.fps_out_min,
+                ft_out=self.ft_out,
+                fg_active=self.fg_active,
+            )
