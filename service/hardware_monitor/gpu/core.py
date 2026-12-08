@@ -17,13 +17,15 @@ class GpuTelemetry:
     - gpu_use: Percentage (0-100)
     - gpu_clock: Frequency in MHz
     - gpu_temp: Temperature in Celsius (°C)
-    - vram_bytes: Total video memory used (dedicated VRAM + shared GTT) in bytes
+    - vram_bytes: Dedicated video memory used in bytes
+    - vram_shared_bytes: Shared video memory (GTT) used in bytes
     """
 
     gpu_use: int = 0
     gpu_clock: int = 0
     gpu_temp: int = 0
     vram_bytes: int = 0
+    vram_shared_bytes: int = 0
 
 
 class GpuDevice(ABC):

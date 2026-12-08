@@ -103,12 +103,41 @@ sequenceDiagram
 
 ## Primeiros Passos
 
+### Fluxo Unificado via `Makefile` (Dentro/Fora do Container, Podman e Docker)
+
+O repositório inclui um [`Makefile`](Makefile) na raiz que detecta automaticamente se você está no host ou dentro do DevContainer Montrics e suporta **Podman** (padrão quando disponível, com flags rootless/SELinux) ou **Docker**:
+
+```bash
+make help                              # Lista todos os alvos e variáveis
+make dev-image-build                   # Constrói a imagem do DevContainer
+make dev-shell                         # Abre shell interativo no DevContainer
+make daemon-sync                       # Sincroniza dependências Python (Poetry)
+make daemon-tests                      # Executa a suíte de testes Python (pytest)
+make daemon-run                        # Inicia o daemon mapeando rede, serial e ~/.config/Montrics
+make daemon-run-mock                   # Envia telemetria simulada para a placa (test_sender.py)
+make firmware-esp32-2432s028-build     # Compila o firmware ESP32 via PlatformIO
+make firmware-esp32-2432s028-flash     # Grava o firmware no ESP32 via USB serial
+make vulkan-layer-build                # Compila a Vulkan Layer (64 e 32 bits)
+make vulkan-layer-install              # Compila (container) e instala Vulkan Layer no host
+make build                             # Compila Vulkan Layer e firmware ESP32
+make layout-preview                    # Gera prévia PNG na pasta de $(LAYOUT)
+make layout-preview-all                # Gera prévias PNG dentro de todos os layouts
+make spec-validate                     # Valida specs e changes com OpenSpec
+make check                             # Executa daemon-tests + build + spec-validate
+```
+
+Variáveis sobrescrevíveis na linha de comando:
+- `CONTAINER_CLI=docker` ou `podman` (auto-detectado por padrão)
+- `USE_CONTAINER=auto|1|0` (`0` força execução nativa no host)
+- `SERIAL_PORT=/dev/ttyUSB0` (padrão detecta `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0` ou fallback)
+- `LAYOUT=layouts/grid_6_320x240/layout.yml` (layout usado em `make layout-preview` e `make daemon-run-mock`)
+
 ### Ambiente de Desenvolvimento Isolado (DevContainer + Podman Rootless)
 
 Para manter o host livre de dependências de desenvolvimento (`gcc-multilib`, `libvulkan-dev`, Poetry e PlatformIO), o projeto inclui [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) e [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) pré-configurados para **Podman rootless** (`--userns=keep-id`, `--security-opt=label=disable`, `--group-add=keep-groups`):
 
 ```bash
-# Dentro do DevContainer, você pode compilar e testar todos os módulos:
+# Dentro do DevContainer, você pode compilar e testar diretamente (ou via `make`):
 ./vulkan_layer/install.sh --build-only          # Compila Vulkan Layer (64 e 32 bits)
 poetry -C service run pytest tests              # Executa a suíte de testes do serviço
 pio run -d firmware/ESP32-2432S028              # Compila o firmware do ESP32

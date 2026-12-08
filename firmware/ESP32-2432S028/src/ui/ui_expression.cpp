@@ -2,29 +2,15 @@
 #include <ctype.h>
 #include <stdlib.h>
 
-static bool parse_linear_math(const String& s, DynamicExpr& expr) {
-    int len = (int)s.length();
-    int key_end = 0;
-    while (key_end < len) {
-        char c = s[key_end];
-        if (isspace((unsigned char)c) || c == '*' || c == '/' || c == '+' || c == '-') {
-            break;
-        }
-        key_end++;
-    }
+static bool is_ident_start(char c) {
+    return isalpha((unsigned char)c) || c == '_';
+}
 
-    if (key_end == 0 || key_end >= len) {
-        return false;
-    }
+static bool is_ident_char(char c) {
+    return isalnum((unsigned char)c) || c == '_';
+}
 
-    String rest = s.substring(key_end);
-    rest.trim();
-    if (rest.length() == 0) {
-        return false;
-    }
-
-    float scale = 1.0f;
-    float offset = 0.0f;
+static bool parse_linear_ops(const String& rest, float& scale, float& offset, bool require_op) {
     const char* p = rest.c_str();
     bool parsed_any = false;
 
@@ -63,9 +49,105 @@ static bool parse_linear_math(const String& s, DynamicExpr& expr) {
         p = endptr;
     }
 
-    if (!parsed_any) return false;
+    return !require_op || parsed_any;
+}
 
-    expr.key = s.substring(0, key_end);
+static bool parse_two_key_sum(const String& inner, String& key1, String& key2, int8_t& second_sign) {
+    String trimmed = inner;
+    trimmed.trim();
+    int len = (int)trimmed.length();
+    if (len == 0 || !is_ident_start(trimmed[0])) return false;
+
+    int k1_end = 1;
+    while (k1_end < len && is_ident_char(trimmed[k1_end])) k1_end++;
+
+    int pos = k1_end;
+    while (pos < len && isspace((unsigned char)trimmed[pos])) pos++;
+    if (pos >= len) return false;
+
+    char op = trimmed[pos];
+    if (op != '+' && op != '-') return false;
+    pos++;
+
+    while (pos < len && isspace((unsigned char)trimmed[pos])) pos++;
+    if (pos >= len || !is_ident_start(trimmed[pos])) return false;
+
+    int k2_start = pos;
+    int k2_end = k2_start + 1;
+    while (k2_end < len && is_ident_char(trimmed[k2_end])) k2_end++;
+
+    for (int i = k2_end; i < len; i++) {
+        if (!isspace((unsigned char)trimmed[i])) return false;
+    }
+
+    key1 = trimmed.substring(0, k1_end);
+    key2 = trimmed.substring(k2_start, k2_end);
+    second_sign = (op == '+') ? 1 : -1;
+    return true;
+}
+
+static bool parse_linear_math(const String& s, DynamicExpr& expr) {
+    String trimmed = s;
+    trimmed.trim();
+    int len = (int)trimmed.length();
+    if (len == 0) return false;
+
+    String key1;
+    String key2;
+    bool has_second = false;
+    int8_t second_sign = 1;
+    String rest;
+
+    if (trimmed[0] == '(') {
+        int close_idx = trimmed.indexOf(')');
+        if (close_idx <= 1) return false;
+        String inner = trimmed.substring(1, close_idx);
+        if (!parse_two_key_sum(inner, key1, key2, second_sign)) {
+            return false;
+        }
+        has_second = true;
+        rest = trimmed.substring(close_idx + 1);
+        rest.trim();
+    } else {
+        if (!is_ident_start(trimmed[0])) return false;
+        int key_end = 1;
+        while (key_end < len && is_ident_char(trimmed[key_end])) key_end++;
+        if (key_end >= len) return false;
+
+        key1 = trimmed.substring(0, key_end);
+        String after_k1 = trimmed.substring(key_end);
+        after_k1.trim();
+        if (after_k1.length() == 0) return false;
+
+        if ((after_k1[0] == '+' || after_k1[0] == '-')) {
+            int p = 1;
+            while (p < (int)after_k1.length() && isspace((unsigned char)after_k1[p])) p++;
+            if (p < (int)after_k1.length() && is_ident_start(after_k1[p])) {
+                int k2_end = p + 1;
+                while (k2_end < (int)after_k1.length() && is_ident_char(after_k1[k2_end])) k2_end++;
+                key2 = after_k1.substring(p, k2_end);
+                second_sign = (after_k1[0] == '+') ? 1 : -1;
+                has_second = true;
+                rest = after_k1.substring(k2_end);
+                rest.trim();
+            } else {
+                rest = after_k1;
+            }
+        } else {
+            rest = after_k1;
+        }
+    }
+
+    float scale = 1.0f;
+    float offset = 0.0f;
+    if (!parse_linear_ops(rest, scale, offset, !has_second)) {
+        return false;
+    }
+
+    expr.key = key1;
+    expr.second_key = key2;
+    expr.has_second_key = has_second;
+    expr.second_sign = second_sign;
     expr.op = OP_DIRECT_VALUE;
     expr.is_logical = false;
     expr.has_math = true;
@@ -191,5 +273,13 @@ bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc) {
 
 float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val) {
     float num = val.as<float>();
+    return expr.has_math ? (num * expr.scale + expr.offset) : num;
+}
+
+float UI_EvaluateNumericDoc(const DynamicExpr& expr, const JsonDocument& doc) {
+    float num = doc[expr.key].as<float>();
+    if (expr.has_second_key) {
+        num += (float)expr.second_sign * doc[expr.second_key].as<float>();
+    }
     return expr.has_math ? (num * expr.scale + expr.offset) : num;
 }

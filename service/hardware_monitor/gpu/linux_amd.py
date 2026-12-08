@@ -113,28 +113,23 @@ class AmdLinuxGpuDevice(GpuDevice):
 
         return 0
 
-    def _get_vram_bytes(self) -> int:
+    def _read_sysfs_bytes(self, filename: str) -> int:
         if not self.device_dir:
             return 0
 
-        vram = 0
-        gtt = 0
+        raw = _read_file(os.path.join(self.device_dir, filename))
+        if not raw:
+            return 0
+        try:
+            return max(0, int(raw))
+        except (ValueError, TypeError):
+            return 0
 
-        val_vram = _read_file(os.path.join(self.device_dir, "mem_info_vram_used"))
-        if val_vram:
-            try:
-                vram = int(val_vram)
-            except (ValueError, TypeError):
-                pass
+    def _get_vram_bytes(self) -> int:
+        return self._read_sysfs_bytes("mem_info_vram_used")
 
-        val_gtt = _read_file(os.path.join(self.device_dir, "mem_info_gtt_used"))
-        if val_gtt:
-            try:
-                gtt = int(val_gtt)
-            except (ValueError, TypeError):
-                pass
-
-        return vram + gtt
+    def _get_vram_shared_bytes(self) -> int:
+        return self._read_sysfs_bytes("mem_info_gtt_used")
 
     def get_telemetry(self) -> GpuTelemetry:
         return GpuTelemetry(
@@ -142,6 +137,7 @@ class AmdLinuxGpuDevice(GpuDevice):
             gpu_clock=self._get_gpu_clock(),
             gpu_temp=self._get_gpu_temp(),
             vram_bytes=self._get_vram_bytes(),
+            vram_shared_bytes=self._get_vram_shared_bytes(),
         )
 
 

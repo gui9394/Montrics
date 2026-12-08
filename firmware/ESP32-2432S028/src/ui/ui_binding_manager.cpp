@@ -165,6 +165,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
     // 2. Atualiza valores dos widgets com base em value
     for (auto& bind : g_bindings) {
         if (doc[bind.expr.key].isNull()) continue;
+        if (bind.expr.has_second_key && doc[bind.expr.second_key].isNull()) continue;
 
         JsonVariantConst val = doc[bind.expr.key];
 
@@ -174,7 +175,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
                 bool b = UI_EvaluateBool(bind.expr, doc);
                 UI_FormatLabelBool(b, bind.format, text_buffer, sizeof(text_buffer));
             } else if (bind.expr.has_math) {
-                float f = UI_EvaluateNumeric(bind.expr, val);
+                float f = UI_EvaluateNumericDoc(bind.expr, doc);
                 UI_FormatLabelFloat(f, bind.format, text_buffer, sizeof(text_buffer));
             } else {
                 UI_FormatLabelValue(val, bind.format, text_buffer, sizeof(text_buffer));
@@ -186,7 +187,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
             if (bind.expr.is_logical) {
                 num_val = UI_EvaluateBool(bind.expr, doc) ? 1.0f : 0.0f;
             } else {
-                num_val = UI_EvaluateNumeric(bind.expr, val);
+                num_val = UI_EvaluateNumericDoc(bind.expr, doc);
             }
 
             uint16_t slot = lv_chart_get_x_start_point(bind.obj, bind.series);
@@ -254,7 +255,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
             if (bind.expr.is_logical) {
                 num_val = UI_EvaluateBool(bind.expr, doc) ? 100 : 0;
             } else {
-                num_val = (int)lroundf(UI_EvaluateNumeric(bind.expr, val));
+                num_val = (int)lroundf(UI_EvaluateNumericDoc(bind.expr, doc));
             }
             lv_bar_set_value(bind.obj, num_val, LV_ANIM_OFF);
         }

@@ -227,7 +227,7 @@ widgets:
   # GPU VRAM (GB)
   - id: vram_use_val
     type: label
-    value: "vram_use / 1024"
+    value: "(vram_use + vram_shared) / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"

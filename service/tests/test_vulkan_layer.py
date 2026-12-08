@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from config.models import DaemonConfig
+from hardware_monitor.frame.core import FrameTelemetry
 from hardware_monitor.frame.vulkan_layer import VulkanFrameMonitor
 from hardware_monitor.hardware_monitor import HardwareMonitor
 
@@ -125,6 +126,58 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         self._send_payload(payload_with_fg)
         telemetry = self.monitor.get_telemetry()
         self.assertTrue(telemetry.fg_active)
+
+    def test_fps_min_defaults_and_negative_clamping(self):
+        default_frame = FrameTelemetry()
+        self.assertEqual(default_frame.fps_app_min, 0)
+        self.assertEqual(default_frame.fps_out_min, 0)
+
+        initial = self.monitor.get_telemetry()
+        self.assertEqual(initial.fps_app_min, 0)
+        self.assertEqual(initial.fps_out_min, 0)
+
+        # Campos omitidos devem resultar em 0
+        self._send_payload({"fps_app": 60, "fps_out": 60})
+        telemetry = self.monitor.get_telemetry()
+        self.assertEqual(telemetry.fps_app_min, 0)
+        self.assertEqual(telemetry.fps_out_min, 0)
+
+        # Valores negativos legados (ex.: -1) devem ser normalizados para 0
+        self._send_payload({
+            "fps_app": 60,
+            "fps_app_min": -1,
+            "fps_out": 60,
+            "fps_out_min": -5,
+        })
+        telemetry = self.monitor.get_telemetry()
+        self.assertEqual(telemetry.fps_app_min, 0)
+        self.assertEqual(telemetry.fps_out_min, 0)
+
+    def test_timeout_resets_fps_min_to_zero(self):
+        self._send_payload({
+            "fps_app": 60,
+            "fps_app_min": 48,
+            "ft_app": 16.67,
+            "fps_out": 120,
+            "fps_out_min": 95,
+            "ft_out": 8.33,
+            "fg_active": True,
+        })
+        active = self.monitor.get_telemetry()
+        self.assertEqual(active.fps_app_min, 48)
+        self.assertEqual(active.fps_out_min, 95)
+
+        with self.monitor._lock:
+            self.monitor.last_update = time.time() - 2.5
+
+        expired = self.monitor.get_telemetry()
+        self.assertEqual(expired.fps_app, 0)
+        self.assertEqual(expired.fps_app_min, 0)
+        self.assertEqual(expired.ft_app, 0.0)
+        self.assertEqual(expired.fps_out, 0)
+        self.assertEqual(expired.fps_out_min, 0)
+        self.assertEqual(expired.ft_out, 0.0)
+        self.assertFalse(expired.fg_active)
 
     def test_hardware_monitor_default_provider(self):
         os.environ["MONTRICS_LAYER_PORT"] = "19882"

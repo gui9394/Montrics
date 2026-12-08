@@ -151,12 +151,21 @@ class LinuxCpuProvider(BaseCpuProvider):
             logger.error("Error reading virtual memory from psutil", exc_info=True)
             return 0
 
+    def _get_ram_swap_bytes(self) -> int:
+        try:
+            swap_info = psutil.swap_memory()
+            return swap_info.used
+        except Exception:
+            logger.error("Error reading swap memory from psutil", exc_info=True)
+            return 0
+
     def get_telemetry(self) -> CpuTelemetry:
         return CpuTelemetry(
             cpu_use=self._get_cpu_use(),
             cpu_clock=self._get_cpu_clock(),
             cpu_temp=self._get_cpu_temp(),
             ram_bytes=self._get_ram_bytes(),
+            ram_swap_bytes=self._get_ram_swap_bytes(),
         )
 
 

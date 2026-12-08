@@ -137,23 +137,17 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
         return bool(val)
 
 
+_TWO_KEY_PAREN_RE = re.compile(
+    r"^\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)(.*)$"
+)
+_TWO_KEY_RE = re.compile(
+    r"^([A-Za-z_][A-Za-z0-9_]*)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$"
+)
 _LINEAR_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(.*)$")
 _LINEAR_OP_RE = re.compile(r"\s*([*/+-])\s*([+-]?\d+(?:\.\d+)?)")
 
 
-def parse_linear_expr(expr_str: Optional[str]) -> Tuple[str, bool, float, float]:
-    """Interpreta expressões lineares simples: chave [*|/ fator] [+|- offset]."""
-    if not expr_str:
-        return "", False, 1.0, 0.0
-    s = str(expr_str).strip()
-    m = _LINEAR_KEY_RE.match(s)
-    if not m:
-        return s, False, 1.0, 0.0
-
-    key, rest = m.group(1), m.group(2).strip()
-    if not rest:
-        return key, False, 1.0, 0.0
-
+def _parse_linear_ops(rest: str, require_op: bool = True) -> Tuple[bool, bool, float, float]:
     scale = 1.0
     offset = 0.0
     pos = 0
@@ -161,14 +155,14 @@ def parse_linear_expr(expr_str: Optional[str]) -> Tuple[str, bool, float, float]
     while pos < len(rest):
         op_m = _LINEAR_OP_RE.match(rest, pos)
         if not op_m:
-            return s, False, 1.0, 0.0
+            return False, False, 1.0, 0.0
         op_ch, operand = op_m.group(1), float(op_m.group(2))
         if op_ch == "*":
             scale *= operand
             offset *= operand
         elif op_ch == "/":
             if operand == 0.0:
-                return s, False, 1.0, 0.0
+                return False, False, 1.0, 0.0
             scale /= operand
             offset /= operand
         elif op_ch == "+":
@@ -178,20 +172,62 @@ def parse_linear_expr(expr_str: Optional[str]) -> Tuple[str, bool, float, float]
         parsed = True
         pos = op_m.end()
 
-    return key, parsed, scale, offset
+    if require_op and not parsed:
+        return False, False, 1.0, 0.0
+    return True, True, scale, offset
+
+
+def parse_linear_expr(expr_str: Optional[str]) -> Tuple[str, Optional[str], int, bool, float, float]:
+    """Interpreta chave simples, soma/subtração de duas chaves e/ou aritmética linear."""
+    if not expr_str:
+        return "", None, 1, False, 1.0, 0.0
+    s = str(expr_str).strip()
+
+    m2 = _TWO_KEY_PAREN_RE.match(s) or _TWO_KEY_RE.match(s)
+    if m2:
+        k1, op_ch, k2, rest = m2.group(1), m2.group(2), m2.group(3), m2.group(4).strip()
+        second_sign = 1 if op_ch == "+" else -1
+        ok, _, scale, offset = _parse_linear_ops(rest, require_op=False)
+        if ok:
+            return k1, k2, second_sign, True, scale, offset
+        return s, None, 1, False, 1.0, 0.0
+
+    m = _LINEAR_KEY_RE.match(s)
+    if not m:
+        return s, None, 1, False, 1.0, 0.0
+
+    key, rest = m.group(1), m.group(2).strip()
+    if not rest:
+        return key, None, 1, False, 1.0, 0.0
+
+    ok, parsed, scale, offset = _parse_linear_ops(rest, require_op=True)
+    if not ok:
+        return s, None, 1, False, 1.0, 0.0
+    return key, None, 1, parsed, scale, offset
 
 
 def evaluate_value_expr(expr_str: Optional[str], data: Dict[str, Any]) -> Any:
-    """Avalia value no layout (chave direta, expressão lógica ou aritmética linear)."""
+    """Avalia value no layout (chave direta, soma de duas chaves, lógica ou linear)."""
     if not expr_str:
         return None
     s = str(expr_str).strip()
     if s.startswith("!") or any(op in s for op in (">=", "<=", ">", "<", "==", "!=")):
         return evaluate_condition(s, data)
 
-    key, has_math, scale, offset = parse_linear_expr(s)
+    key, second_key, second_sign, has_math, scale, offset = parse_linear_expr(s)
     val = data.get(key)
-    if val is None or isinstance(val, bool) or not has_math:
+    if val is None or isinstance(val, bool):
+        return val
+    if second_key is not None:
+        val2 = data.get(second_key)
+        if val2 is None or isinstance(val2, bool):
+            return None
+        try:
+            base = float(val) + second_sign * float(val2)
+            return base * scale + offset
+        except (ValueError, TypeError):
+            return None
+    if not has_math:
         return val
     try:
         return float(val) * scale + offset
@@ -278,10 +314,12 @@ class LayoutRenderer:
             "cpu_clock": 4200,
             "cpu_temp": 62,
             "ram_use": 8602,
+            "ram_swap": 512,
             "gpu_use": 78,
             "gpu_clock": 2350,
             "gpu_temp": 58,
-            "vram_use": 5939,
+            "vram_use": 4915,
+            "vram_shared": 1024,
             "fps_app": fps_app,
             "fps_app_min": fps_app_min,
             "ft_app": ft_app,
@@ -707,13 +745,22 @@ class LayoutRenderer:
             if not val_expr:
                 continue
 
-            key, has_math, scale, offset = parse_linear_expr(val_expr)
+            key, second_key, second_sign, has_math, scale, offset = parse_linear_expr(val_expr)
             raw_val = self.data.get(key, 0)
             if isinstance(raw_val, list) and raw_val:
-                curve_points = [
-                    (float(v) * scale + offset) if has_math else float(v)
-                    for v in (raw_val[-pts_cnt:] if len(raw_val) >= pts_cnt else ([raw_val[0]] * (pts_cnt - len(raw_val)) + raw_val))
-                ]
+                if second_key is not None and isinstance(self.data.get(second_key), list):
+                    raw_val2 = self.data[second_key]
+                    seq1 = raw_val[-pts_cnt:] if len(raw_val) >= pts_cnt else ([raw_val[0]] * (pts_cnt - len(raw_val)) + raw_val)
+                    seq2 = raw_val2[-pts_cnt:] if len(raw_val2) >= pts_cnt else ([raw_val2[0]] * (pts_cnt - len(raw_val2)) + raw_val2)
+                    curve_points = [
+                        (float(v1) + second_sign * float(v2)) * scale + offset
+                        for v1, v2 in zip(seq1, seq2)
+                    ]
+                else:
+                    curve_points = [
+                        (float(v) * scale + offset) if has_math else float(v)
+                        for v in (raw_val[-pts_cnt:] if len(raw_val) >= pts_cnt else ([raw_val[0]] * (pts_cnt - len(raw_val)) + raw_val))
+                    ]
             else:
                 try:
                     base_val = float(evaluate_value_expr(val_expr, self.data) or 0.0)
@@ -776,12 +823,17 @@ class LayoutRenderer:
 
             coords = []
             span = y_max - y_min
+            pad_x = 1 if cw >= 4 else 0
+            pad_y_top = 1 if ch >= 4 else 0
+            pad_y_bottom = 2 if ch >= 4 else 0
+            draw_w = max(1, (cw - 1) - 2 * pad_x)
+            draw_h = max(1, (ch - 1) - pad_y_top - pad_y_bottom)
             for i, val in enumerate(pts):
-                px = int(round((cw - 1) * i / max(1, pts_cnt - 1)))
+                px = pad_x + int(round(draw_w * i / max(1, pts_cnt - 1)))
                 clamped = max(y_min, min(y_max, val))
                 ratio = (clamped - y_min) / span if span > 1e-6 else 0.0
                 norm_val = round(ratio * 1000.0)
-                py = int(round((ch - 1) * (1.0 - (norm_val / 1000.0))))
+                py = pad_y_top + int(round(draw_h * (1.0 - (norm_val / 1000.0))))
                 coords.append((px, py))
 
             # Conecta pontos com linha contínua de 2px
@@ -964,11 +1016,11 @@ def main():
     renderer = LayoutRenderer(args.layout, telemetry_data=telemetry, random_seed=args.seed)
     screen_img = renderer.render()
 
-    layout_name = os.path.basename(os.path.dirname(os.path.abspath(args.layout)))
     if args.output:
         out_path = args.output
     else:
-        out_path = f"preview_{layout_name}.png"
+        default_name = "preview_nofg.png" if args.fg_active is False else "preview.png"
+        out_path = os.path.join(renderer.layout_dir, default_name)
 
     # 4. Adiciona moldura do hardware se solicitado
     final_img = screen_img

@@ -1,0 +1,15 @@
+import importlib.util
+from pathlib import Path
+
+_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "preview_layout.py"
+_SPEC = importlib.util.spec_from_file_location("preview_layout", _SCRIPT_PATH)
+_MOD = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_MOD)
+
+
+def test_preview_evaluate_two_key_addition_and_scaling():
+    data = {"vram_use": 4096, "vram_shared": 1024, "cpu_clock": 4250}
+    assert _MOD.evaluate_value_expr("vram_use + vram_shared", data) == 5120.0
+    assert _MOD.evaluate_value_expr("(vram_use + vram_shared) / 1024", data) == 5.0
+    assert _MOD.evaluate_value_expr("cpu_clock / 1000", data) == 4.25
+    assert _MOD.evaluate_value_expr("(vram_use - vram_shared) / 1024", data) == 3.0

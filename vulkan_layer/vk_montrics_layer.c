@@ -74,11 +74,12 @@ static int out_ft_sample_count = 0;
 
 // --- Published / Current Metrics ---
 static int current_fps_app = 0;
-static int current_fps_app_min = -1;
+static int current_fps_app_min = 0;
+static bool has_fps_app_min = false;
 static double current_ft_app = 0.0;
 
 static int current_fps_out = 0;
-static int current_fps_out_min = -1;
+static int current_fps_out_min = 0;
 static double current_ft_out = 0.0;
 
 static bool current_fg_active = false;
@@ -141,7 +142,10 @@ static bool send_telemetry_locked(char *debug_copy, size_t debug_copy_size)
         return false;
 
     int fps_a = (current_fps_app > 0) ? current_fps_app : current_fps_out;
-    int fps_a_min = (current_fps_app_min >= 0) ? current_fps_app_min : current_fps_out_min;
+    int fps_out_min = (current_fps_out_min >= 0) ? current_fps_out_min : 0;
+    int fps_a_min = has_fps_app_min
+                        ? ((current_fps_app_min >= 0) ? current_fps_app_min : 0)
+                        : fps_out_min;
     double ft_a = (current_ft_app > 0.0) ? current_ft_app : current_ft_out;
 
     // Format float values locale-independently with dot decimal separator
@@ -159,7 +163,7 @@ static bool send_telemetry_locked(char *debug_copy, size_t debug_copy_size)
     snprintf(buffer, sizeof(buffer),
              "{\"fps_app\":%d,\"fps_app_min\":%d,\"ft_app\":%d.%02d,\"fps_out\":%d,\"fps_out_min\":%d,\"ft_out\":%d.%02d,\"fg_active\":%s}",
              fps_a, fps_a_min, ft_a_int, ft_a_dec,
-             current_fps_out, current_fps_out_min, ft_out_int, ft_out_dec,
+             current_fps_out, fps_out_min, ft_out_int, ft_out_dec,
              current_fg_active ? "true" : "false");
 
     sendto(udp_socket, buffer, strlen(buffer), 0, (struct sockaddr *)&server_addr, sizeof(server_addr));
@@ -312,12 +316,14 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
             {
                 current_fps_app = calc_fps_app;
                 current_fps_app_min = calc_1pct_low(app_ft_samples, app_ft_sample_count, current_fps_app);
+                has_fps_app_min = true;
             }
             else
             {
                 // When FG is inactive, normalize app metrics to output to eliminate boundary delta
                 current_fps_app = current_fps_out;
                 current_fps_app_min = current_fps_out_min;
+                has_fps_app_min = false;
                 current_ft_app = current_ft_out;
             }
         }
@@ -326,6 +332,7 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
             // If app frames were not intercepted, default to output FPS and disable FG
             current_fps_app = current_fps_out;
             current_fps_app_min = current_fps_out_min;
+            has_fps_app_min = false;
             current_ft_app = current_ft_out;
             current_fg_active = false;
             fg_consecutive_hits = 0;

@@ -408,15 +408,18 @@ Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) s
 | `chave >= valor` | `"gpu_use >= 90"` | Verdadeiro se o valor numérico for maior ou igual ao limite. |
 | `chave <= valor` | `"ram_use <= 4096"` | Verdadeiro se o valor numérico for menor ou igual ao limite. |
 
-### Conversões Lineares na Exibição (`value`)
+### Conversões Lineares e Soma na Exibição (`value`)
 
-Como o protocolo serial envia unidades canônicas inteiras (`MHz`, `MB`, `°C`), o campo `value` aceita expressões lineares simples no formato `chave [*|/ fator] [+|- offset]` avaliadas apenas na renderização:
+Como o protocolo serial envia unidades canônicas inteiras (`MHz`, `MB`, `°C`, `KB/s`), o campo `value` aceita expressões lineares simples no formato `chave [*|/ fator] [+|- offset]` e combinação linear de duas chaves no formato `chaveA + chaveB` ou `(chaveA + chaveB) [*|/ fator] [+|- offset]` em rótulos e séries de gráficos:
 
 | Conversão | Exemplo de `value` | `format` recomendado |
 | :--- | :--- | :--- |
 | `MHz` → `GHz` | `"cpu_clock / 1000"` | `"%.2f"` |
 | `MB` → `GB` | `"ram_use / 1024"` | `"%.1f"` |
+| Soma VRAM Total (`GB`) | `"(vram_use + vram_shared) / 1024"` | `"%.1f"` |
+| Soma VRAM Total (gráfico) | `"vram_use + vram_shared"` | — |
 | `KB/s` → `MB/s` | `"net_down / 1024"` | `"%.1f"` |
+| `KB/s` → `Mbps` | `"net_down * 0.008192"` | `"%.1f"` |
 | `°C` → `°F` | `"cpu_temp * 1.8 + 32"` | `"%.0f"` |
 | `°C` → `K` | `"cpu_temp + 273.15"` | `"%.0f"` |
 
@@ -436,10 +439,12 @@ O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria 
 | `cpu_clock` | `int` | Frequência máxima/média de operação da CPU (MHz) | `4200` |
 | `cpu_temp` | `int` | Temperatura do processador (°C) | `62` |
 | `ram_use` | `int` | Memória RAM utilizada pelo sistema em Megabytes / MiB (`bytes / 1024^2`) | `8602` |
+| `ram_swap` | `int` | Memória Swap utilizada pelo sistema em Megabytes / MiB (`bytes / 1024^2`) | `512` |
 | `gpu_use` | `int` | Percentual de utilização da GPU (0 a 100) | `98` |
 | `gpu_clock` | `int` | Clock atual do núcleo da GPU (MHz) | `2350` |
 | `gpu_temp` | `int` | Temperatura do chip gráfico (°C) | `58` |
-| `vram_use` | `int` | Memória de vídeo dedicada em uso em Megabytes / MiB (`bytes / 1024^2`) | `5939` |
+| `vram_use` | `int` | Memória de vídeo dedicada (`mem_info_vram_used`) em Megabytes / MiB (`bytes / 1024^2`) | `4096` |
+| `vram_shared` | `int` | Memória compartilhada de GPU / GTT (`mem_info_gtt_used`) em Megabytes / MiB (`bytes / 1024^2`) | `1024` |
 | `fps_app` | `int` | Taxa de quadros gerada pela engine da aplicação | `75` |
 | `fps_app_min` | `int` | 1% Low de FPS gerado pela aplicação | `52` |
 | `ft_app` | `float` | Tempo de quadro da engine da aplicação (ms) | `13.33` |
@@ -478,6 +483,7 @@ python3 scripts/preview_layout.py
 
 # Gerar prévia de layout customizado com ampliação 2x (pixel-perfect)
 python3 scripts/preview_layout.py -l layouts/default_240x320/layout.yml -s 2
+python3 scripts/preview_layout.py -l layouts/grid_320x240/layout.yml -s 2
 
 # Visualizar dentro da moldura física do display ESP32-2432S028 (CYD)
 python3 scripts/preview_layout.py --device -s 2
@@ -504,4 +510,6 @@ layout_file = "/home/usuario/meu_tema/layout.yml"
 
 # Ou caminho relativo a partir do projeto:
 layout_file = "layouts/default_320x240/layout.yml"
+# Layout horizontal em grade 2x2 (CPU, GPU, FPS e NET com gráficos):
+layout_file = "layouts/grid_320x240/layout.yml"
 ```

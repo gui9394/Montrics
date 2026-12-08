@@ -57,8 +57,12 @@ Quando o carregamento de fontes, ícones ou widgets de `layout_config` falhar po
 - **THEN** o firmware aborta a carga parcial ou sinaliza `status: "error"` e `message` no `layout_ack` enviado ao host
 
 ### Requirement: Payload canônico em unidades base inteiras no pacote data
-Ao construir o pacote `data` transmitido ao display, o serviço SHALL emitir exclusivamente unidades base inteiras para frequências (`cpu_clock` e `gpu_clock` em `MHz`), memória (`ram_use` e `vram_use` em `MB`, arredondado a partir de bytes com divisor `1024^2`) e temperaturas (`cpu_temp` e `gpu_temp` em `°C`), independentemente de configurações legadas.
+Ao construir o pacote `data`, o serviço SHALL emitir exclusivamente inteiros em unidades base canônicas para frequências (`cpu_clock`, `gpu_clock` em `MHz`), memória (`ram_use`, `ram_swap`, `vram_use` dedicada e `vram_shared` GTT em `MB`, arredondado via `1024^2`), temperaturas (`cpu_temp`, `gpu_temp` em `°C`) e rede (`net_down`, `net_up` em `KB/s`, arredondado via `1024`).
 
 #### Scenario: Serialização de telemetria bruta para payload canônico
-- **WHEN** o daemon formata o pacote `data` com `cpu_clock = 4250`, `ram_bytes = 8 * 1024**3`, `cpu_temp = 62`, `gpu_clock = 2350`, `vram_bytes = 4 * 1024**3` e `gpu_temp = 58`
-- **THEN** o payload contém inteiros `"cpu_clock": 4250`, `"ram_use": 8192`, `"cpu_temp": 62`, `"gpu_clock": 2350`, `"vram_use": 4096` e `"gpu_temp": 58`
+- **WHEN** o daemon formata o pacote `data` com `cpu_clock = 4250`, `ram_bytes = 8 * 1024**3`, `cpu_temp = 62`, `gpu_clock = 2350`, `vram_bytes = 4 * 1024**3`, `gpu_temp = 58`, `rx_bytes_per_sec = 5242880` e `tx_bytes_per_sec = 1048576`
+- **THEN** o payload contém inteiros `"cpu_clock": 4250`, `"ram_use": 8192`, `"cpu_temp": 62`, `"gpu_clock": 2350`, `"vram_use": 4096`, `"gpu_temp": 58`, `"net_down": 5120` e `"net_up": 1024`
+
+#### Scenario: Serialização de RAM, Swap, VRAM dedicada e VRAM compartilhada
+- **WHEN** o daemon serializa telemetria com `ram_bytes = 8589934592`, `ram_swap_bytes = 536870912`, `vram_bytes = 4294967296` e `vram_shared_bytes = 1073741824`
+- **THEN** o pacote `data` contém `"ram_use": 8192`, `"ram_swap": 512`, `"vram_use": 4096` e `"vram_shared": 1024`

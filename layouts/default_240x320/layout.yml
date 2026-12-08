@@ -215,7 +215,7 @@ widgets:
         auto_scale: false
         y_min: 0
         y_max: 3000
-      - value: vram_use
+      - value: "vram_use + vram_shared"
         color: "#FFFFFF"
         auto_scale: true
         y_min: 0
@@ -255,7 +255,7 @@ widgets:
 
   - id: vram_use_val
     type: label
-    value: "vram_use / 1024"
+    value: "(vram_use + vram_shared) / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"

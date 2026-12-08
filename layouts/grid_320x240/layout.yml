@@ -1,0 +1,616 @@
+type: layout_config
+
+screen:
+  width: 320
+  height: 240
+  bg_color: "#000000"
+
+fonts:
+  - id: roboto_bold_16
+    src: "fonts/roboto_bold.ttf"
+    size: 16
+    bpp: 4
+    charset: "ascii"
+
+  - id: roboto_bold_14
+    src: "fonts/roboto_bold.ttf"
+    size: 14
+    bpp: 4
+    charset: "numeric"
+
+  - id: roboto_medium_12
+    src: "fonts/roboto_medium.ttf"
+    size: 12
+    bpp: 4
+    charset: "default"
+
+widgets:
+  # =========================================================================
+  # 1. BLOCO CPU (Quadrante superior esquerdo: X = 8..151, Y = 8..113)
+  # =========================================================================
+  - id: cpu_chart
+    type: chart_multi
+    x: 8
+    y: 8
+    w: 144
+    h: 64
+    points: 30
+    series:
+      - value: cpu_temp
+        color: "#969797"
+        auto_scale: false
+        y_min: 0
+        y_max: 100
+      - value: cpu_clock
+        color: "#FF4D4D"
+        auto_scale: false
+        y_min: 0
+        y_max: 6000
+      - value: ram_use
+        color: "#FFFFFF"
+        auto_scale: true
+        y_min: 0
+      - value: cpu_use
+        color: "#ED1C24"
+        auto_scale: false
+        y_min: 0
+        y_max: 100
+
+  - id: cpu_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 34
+    h: 15
+    x: 8
+    y: 8
+
+  - id: cpu_title
+    type: label
+    text: CPU
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    x: 8
+    y: 6
+
+  # CPU Linha 1 Col A: RAM (GB) - espaço para >= 10.0 GB (46 - 18 = 28 px)
+  - id: dot_ram_use
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 8
+    y: 82
+
+  - id: ram_use_val
+    type: label
+    value: "ram_use / 1024"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -274
+    y: 77
+
+  - id: ram_use_unit
+    type: label
+    text: GB
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 49
+    y: 79
+
+  # CPU Linha 1 Col B: Uso (%) - espaço para 100 % (120 - 96 = 24 px)
+  - id: dot_cpu_use
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 86
+    y: 82
+
+  - id: cpu_use_val
+    type: label
+    value: cpu_use
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -200
+    y: 77
+
+  - id: cpu_use_unit
+    type: label
+    text: "%"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 123
+    y: 79
+
+  # CPU Linha 2 Col A: Clock (GHz)
+  - id: dot_cpu_clock
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 8
+    y: 102
+
+  - id: cpu_clock_val
+    type: label
+    value: "cpu_clock / 1000"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -274
+    y: 97
+
+  - id: cpu_clock_unit
+    type: label
+    text: GHz
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 49
+    y: 99
+
+  # CPU Linha 2 Col B: Temperatura (°C)
+  - id: dot_cpu_temp
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 86
+    y: 102
+
+  - id: cpu_temp_val
+    type: label
+    value: cpu_temp
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -200
+    y: 97
+
+  - id: cpu_temp_unit
+    type: label
+    text: "°C"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 123
+    y: 99
+
+  # =========================================================================
+  # 2. BLOCO GPU (Quadrante superior direito: X = 168..311, Y = 8..113)
+  # =========================================================================
+  - id: gpu_chart
+    type: chart_multi
+    x: 168
+    y: 8
+    w: 144
+    h: 64
+    points: 30
+    series:
+      - value: gpu_temp
+        color: "#969797"
+        auto_scale: false
+        y_min: 0
+        y_max: 100
+      - value: gpu_clock
+        color: "#FF4D4D"
+        auto_scale: false
+        y_min: 0
+        y_max: 3000
+      - value: "vram_use + vram_shared"
+        color: "#FFFFFF"
+        auto_scale: true
+        y_min: 0
+      - value: gpu_use
+        color: "#ED1C24"
+        auto_scale: false
+        y_min: 0
+        y_max: 100
+
+  - id: gpu_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 34
+    h: 15
+    x: 168
+    y: 8
+
+  - id: gpu_title
+    type: label
+    text: GPU
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    x: 168
+    y: 6
+
+  # GPU Linha 1 Col A: VRAM (GB) - espaço para >= 10.0 GB (206 - 178 = 28 px)
+  - id: dot_vram_use
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 168
+    y: 82
+
+  - id: vram_use_val
+    type: label
+    value: "(vram_use + vram_shared) / 1024"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -114
+    y: 77
+
+  - id: vram_use_unit
+    type: label
+    text: GB
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 209
+    y: 79
+
+  # GPU Linha 1 Col B: Uso (%) - espaço para 100 % (280 - 256 = 24 px)
+  - id: dot_gpu_use
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 246
+    y: 82
+
+  - id: gpu_use_val
+    type: label
+    value: gpu_use
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -40
+    y: 77
+
+  - id: gpu_use_unit
+    type: label
+    text: "%"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 283
+    y: 79
+
+  # GPU Linha 2 Col A: Clock (GHz)
+  - id: dot_gpu_clock
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 168
+    y: 102
+
+  - id: gpu_clock_val
+    type: label
+    value: "gpu_clock / 1000"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -114
+    y: 97
+
+  - id: gpu_clock_unit
+    type: label
+    text: GHz
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 209
+    y: 99
+
+  # GPU Linha 2 Col B: Temperatura (°C)
+  - id: dot_gpu_temp
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 246
+    y: 102
+
+  - id: gpu_temp_val
+    type: label
+    value: gpu_temp
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -40
+    y: 97
+
+  - id: gpu_temp_unit
+    type: label
+    text: "°C"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 283
+    y: 99
+
+  # =========================================================================
+  # 3. BLOCO FPS (Quadrante inferior esquerdo: X = 8..151, Y = 126..231)
+  # =========================================================================
+  - id: fps_chart
+    type: chart
+    x: 8
+    y: 126
+    w: 144
+    h: 64
+    points: 30
+    auto_scale: true
+    y_min: 0
+    series:
+      - value: fps_out
+        color: "#ED1C24"
+      - value: fps_out_min
+        color: "#FF4D4D"
+      - value: fps_app
+        color: "#FFFFFF"
+        condition: "fg_active"
+      - value: fps_app_min
+        color: "#969797"
+        condition: "fg_active"
+
+  - id: fps_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 32
+    h: 15
+    x: 8
+    y: 126
+
+  - id: fps_title
+    type: label
+    text: FPS
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    x: 8
+    y: 124
+
+  # FPS Linha 1 Col A: FPS Out (Now) - espaço para >= 100 FPS (46 - 18 = 28 px)
+  - id: dot_fps_out
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 8
+    y: 200
+
+  - id: fps_out_val
+    type: label
+    value: fps_out
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -274
+    y: 195
+
+  - id: fps_out_unit
+    type: label
+    text: Now
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 49
+    y: 197
+
+  # FPS Linha 1 Col B: FPS Out Min (Min) - espaço para >= 100 FPS (120 - 96 = 24 px)
+  - id: dot_fps_out_min
+    type: dot
+    color: "#FF4D4D"
+    radius: circle
+    w: 6
+    h: 6
+    x: 86
+    y: 200
+
+  - id: fps_out_min_val
+    type: label
+    value: fps_out_min
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -200
+    y: 195
+
+  - id: fps_out_min_unit
+    type: label
+    text: Min
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 123
+    y: 197
+
+  # FPS Linha 2 Col A: FPS App (iNow, com FG)
+  - id: dot_fps_app
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 8
+    y: 220
+    condition: "fg_active"
+
+  - id: fps_app_val
+    type: label
+    value: fps_app
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -274
+    y: 215
+    condition: "fg_active"
+
+  - id: fps_app_unit
+    type: label
+    text: iNow
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 49
+    y: 217
+    condition: "fg_active"
+
+  # FPS Linha 2 Col B: FPS App Min (iMin, com FG)
+  - id: dot_fps_app_min
+    type: dot
+    color: "#969797"
+    radius: circle
+    w: 6
+    h: 6
+    x: 86
+    y: 220
+    condition: "fg_active"
+
+  - id: fps_app_min_val
+    type: label
+    value: fps_app_min
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -200
+    y: 215
+    condition: "fg_active"
+
+  - id: fps_app_min_unit
+    type: label
+    text: iMin
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 123
+    y: 217
+    condition: "fg_active"
+
+  # =========================================================================
+  # 4. BLOCO NET (Quadrante inferior direito: X = 168..311, Y = 126..231)
+  # =========================================================================
+  - id: net_chart
+    type: chart
+    x: 168
+    y: 126
+    w: 144
+    h: 64
+    points: 30
+    auto_scale: true
+    y_min: 0
+    series:
+      - value: net_up
+        color: "#FFFFFF"
+      - value: net_down
+        color: "#ED1C24"
+
+  - id: net_title_back
+    type: dot
+    color: "#000000"
+    radius: 0
+    w: 34
+    h: 15
+    x: 168
+    y: 126
+
+  - id: net_title
+    type: label
+    text: NET
+    font: roboto_bold_16
+    color: "#FFFFFF"
+    x: 168
+    y: 124
+
+  # NET Linha 1: Download (net_down) - espaço para >= 100.0 MB/s (214 - 178 = 36 px)
+  - id: dot_net_down
+    type: dot
+    color: "#ED1C24"
+    radius: circle
+    w: 6
+    h: 6
+    x: 168
+    y: 200
+
+  - id: net_down_val
+    type: label
+    value: "net_down / 1024"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -106
+    y: 195
+
+  - id: net_down_unit
+    type: label
+    text: "MB/s Down"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 217
+    y: 197
+
+  # NET Linha 2: Upload (net_up) - espaço para >= 100.0 MB/s (214 - 178 = 36 px)
+  - id: dot_net_up
+    type: dot
+    color: "#FFFFFF"
+    radius: circle
+    w: 6
+    h: 6
+    x: 168
+    y: 220
+
+  - id: net_up_val
+    type: label
+    value: "net_up / 1024"
+    format: "%.1f"
+    font: roboto_bold_14
+    color: "#FFFFFF"
+    align: top_right
+    text_align: right
+    x: -106
+    y: 215
+
+  - id: net_up_unit
+    type: label
+    text: "MB/s Up"
+    font: roboto_medium_12
+    color: "#B0BEC5"
+    align: top_left
+    x: 217
+    y: 217

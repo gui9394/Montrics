@@ -23,11 +23,11 @@ class VulkanFrameMonitor(FrameMonitor):
 
     def __init__(self, port: Optional[int] = None):
         self.fps_app = 0
-        self.fps_app_min = -1
+        self.fps_app_min = 0
         self.ft_app = 0.0
 
         self.fps_out = 0
-        self.fps_out_min = -1
+        self.fps_out_min = 0
         self.ft_out = 0.0
         self.fg_active = False
 
@@ -110,11 +110,11 @@ class VulkanFrameMonitor(FrameMonitor):
                 payload = self._parse_payload(raw_str)
 
                 fps_app = int(self._parse_number(payload.get("fps_app"), 0))
-                fps_app_min = int(self._parse_number(payload.get("fps_app_min"), -1))
+                fps_app_min = max(0, int(self._parse_number(payload.get("fps_app_min"), 0)))
                 ft_app = self._parse_number(payload.get("ft_app"), 0.0)
 
                 fps_out = int(self._parse_number(payload.get("fps_out"), 0))
-                fps_out_min = int(self._parse_number(payload.get("fps_out_min"), -1))
+                fps_out_min = max(0, int(self._parse_number(payload.get("fps_out_min"), 0)))
                 ft_out = self._parse_number(payload.get("ft_out"), 0.0)
 
                 fg_raw = payload.get("fg_active")
@@ -152,11 +152,11 @@ class VulkanFrameMonitor(FrameMonitor):
             if self.fps_app != 0 or self.fps_out != 0:
                 logger.debug("Vulkan telemetry timeout (> 2.0s without data). Resetting frame metrics to 0.")
             self.fps_app = 0
-            self.fps_app_min = -1
+            self.fps_app_min = 0
             self.ft_app = 0.0
 
             self.fps_out = 0
-            self.fps_out_min = -1
+            self.fps_out_min = 0
             self.ft_out = 0.0
             self.fg_active = False
 

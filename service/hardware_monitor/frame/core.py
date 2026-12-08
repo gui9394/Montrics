@@ -15,11 +15,11 @@ class FrameTelemetry:
     """
 
     fps_app: int = 0
-    fps_app_min: int = -1
+    fps_app_min: int = 0
     ft_app: float = 0.0
 
     fps_out: int = 0
-    fps_out_min: int = -1
+    fps_out_min: int = 0
     ft_out: float = 0.0
 
     fg_active: bool = False

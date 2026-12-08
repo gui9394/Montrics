@@ -142,11 +142,13 @@ def generate_telemetry_data():
         "cpu_clock": c_clk,
         "cpu_temp": random.randint(55, 75),
         "ram_use": random.randint(6656, 12288),
+        "ram_swap": random.randint(128, 1024),
         
         "gpu_use": random.randint(50, 99),
         "gpu_clock": g_clk,
         "gpu_temp": random.randint(45, 68),
-        "vram_use": random.randint(4608, 7987),
+        "vram_use": random.randint(4096, 6963),
+        "vram_shared": random.randint(512, 1280),
         
         "fps_app": fps_app,
         "fps_app_min": fps_app_min,

@@ -144,12 +144,13 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
 
             lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_width(chart, 0, 0);
-            lv_obj_set_style_pad_all(chart, 0, 0);
             lv_chart_set_div_line_count(chart, 0, 0);
-            lv_obj_set_style_pad_left(chart, 0, LV_PART_MAIN);
-            lv_obj_set_style_pad_right(chart, 0, LV_PART_MAIN);
-            lv_obj_set_style_pad_top(chart, 0, LV_PART_MAIN);
-            lv_obj_set_style_pad_bottom(chart, 0, LV_PART_MAIN);
+            // LVGL lv_chart calcula ymin em (coords.y2 + 1 - pad_bottom) e xmax em (coords.x2 + 1 - pad_right);
+            // com largura padrão de linha de 3 px, padding interno mínimo evita corte das linhas nos extremos.
+            lv_obj_set_style_pad_left(chart, 1, LV_PART_MAIN);
+            lv_obj_set_style_pad_right(chart, 2, LV_PART_MAIN);
+            lv_obj_set_style_pad_top(chart, 1, LV_PART_MAIN);
+            lv_obj_set_style_pad_bottom(chart, 2, LV_PART_MAIN);
 
             lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
             lv_obj_set_style_bg_opa(chart, LV_OPA_50, LV_PART_ITEMS);

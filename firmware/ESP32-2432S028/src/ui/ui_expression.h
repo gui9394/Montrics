@@ -16,10 +16,13 @@ enum ExprOp {
 
 struct DynamicExpr {
     String key;
+    String second_key;
     ExprOp op = OP_DIRECT_VALUE;
     float threshold = 0.0f;
     bool is_logical = false;
     bool has_math = false;
+    bool has_second_key = false;
+    int8_t second_sign = 1;
     float scale = 1.0f;
     float offset = 0.0f;
 };
@@ -27,5 +30,6 @@ struct DynamicExpr {
 DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition);
 bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc);
 float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val);
+float UI_EvaluateNumericDoc(const DynamicExpr& expr, const JsonDocument& doc);
 
 #endif // UI_EXPRESSION_H

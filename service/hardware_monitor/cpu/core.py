@@ -16,12 +16,14 @@ class CpuTelemetry:
     - cpu_clock: Frequency in MHz
     - cpu_temp: Temperature in Celsius (°C)
     - ram_bytes: System memory used in bytes
+    - ram_swap_bytes: System swap memory used in bytes
     """
 
     cpu_use: int = 0
     cpu_clock: int = 0
     cpu_temp: int = 0
     ram_bytes: int = 0
+    ram_swap_bytes: int = 0
 
 
 class BaseCpuProvider(ABC):
