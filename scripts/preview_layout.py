@@ -137,6 +137,68 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
         return bool(val)
 
 
+_LINEAR_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(.*)$")
+_LINEAR_OP_RE = re.compile(r"\s*([*/+-])\s*([+-]?\d+(?:\.\d+)?)")
+
+
+def parse_linear_expr(expr_str: Optional[str]) -> Tuple[str, bool, float, float]:
+    """Interpreta expressões lineares simples: chave [*|/ fator] [+|- offset]."""
+    if not expr_str:
+        return "", False, 1.0, 0.0
+    s = str(expr_str).strip()
+    m = _LINEAR_KEY_RE.match(s)
+    if not m:
+        return s, False, 1.0, 0.0
+
+    key, rest = m.group(1), m.group(2).strip()
+    if not rest:
+        return key, False, 1.0, 0.0
+
+    scale = 1.0
+    offset = 0.0
+    pos = 0
+    parsed = False
+    while pos < len(rest):
+        op_m = _LINEAR_OP_RE.match(rest, pos)
+        if not op_m:
+            return s, False, 1.0, 0.0
+        op_ch, operand = op_m.group(1), float(op_m.group(2))
+        if op_ch == "*":
+            scale *= operand
+            offset *= operand
+        elif op_ch == "/":
+            if operand == 0.0:
+                return s, False, 1.0, 0.0
+            scale /= operand
+            offset /= operand
+        elif op_ch == "+":
+            offset += operand
+        elif op_ch == "-":
+            offset -= operand
+        parsed = True
+        pos = op_m.end()
+
+    return key, parsed, scale, offset
+
+
+def evaluate_value_expr(expr_str: Optional[str], data: Dict[str, Any]) -> Any:
+    """Avalia value no layout (chave direta, expressão lógica ou aritmética linear)."""
+    if not expr_str:
+        return None
+    s = str(expr_str).strip()
+    if s.startswith("!") or any(op in s for op in (">=", "<=", ">", "<", "==", "!=")):
+        return evaluate_condition(s, data)
+
+    key, has_math, scale, offset = parse_linear_expr(s)
+    val = data.get(key)
+    if val is None or isinstance(val, bool) or not has_math:
+        return val
+    try:
+        return float(val) * scale + offset
+    except (ValueError, TypeError):
+        return val
+
+
 def format_value(val: Any, fmt: Optional[str]) -> str:
     """Formata valor conforme especificações do Montrics / LVGL."""
     if val is None:
@@ -201,7 +263,7 @@ class LayoutRenderer:
         self._load_fonts()
 
     def _build_default_telemetry(self) -> Dict[str, Any]:
-        """Gera dados realistas de exemplo caso nenhum seja informado."""
+        """Gera dados realistas em unidades canônicas (MHz, MB, °C, KB/s) caso nenhum seja informado."""
         fps_app = 65
         ft_app = round(1000.0 / fps_app, 2)
         fps_app_min = 48
@@ -210,20 +272,16 @@ class LayoutRenderer:
         fps_out_min = fps_app_min * 2 if fg_active else fps_app_min
         ft_out = round(1000.0 / fps_out, 2)
 
-        is_ghz = any(str(w.get("text", "")).strip().lower() == "ghz" for w in self.layout.get("widgets", []))
-        cpu_clk = 4.2 if is_ghz else 4200
-        gpu_clk = 2.35 if is_ghz else 2350
-
         return {
             "type": "data",
             "cpu_use": 45,
-            "cpu_clock": cpu_clk,
+            "cpu_clock": 4200,
             "cpu_temp": 62,
-            "ram_use": 8.4,
+            "ram_use": 8602,
             "gpu_use": 78,
-            "gpu_clock": gpu_clk,
+            "gpu_clock": 2350,
             "gpu_temp": 58,
-            "vram_use": 5.8,
+            "vram_use": 5939,
             "fps_app": fps_app,
             "fps_app_min": fps_app_min,
             "ft_app": ft_app,
@@ -231,6 +289,8 @@ class LayoutRenderer:
             "fps_out_min": fps_out_min,
             "ft_out": ft_out,
             "fg_active": fg_active,
+            "net_down": 5120,
+            "net_up": 1024,
         }
 
     def _find_font_file(self, src: str) -> Optional[str]:
@@ -343,8 +403,7 @@ class LayoutRenderer:
         """Renderiza widget de texto / rótulo numérico com alinhamento e formatação exatos."""
         # Valor estático ou dinâmico
         if "value" in w_cfg:
-            key = w_cfg["value"]
-            raw_val = self.data.get(key)
+            raw_val = evaluate_value_expr(w_cfg["value"], self.data)
             text = format_value(raw_val, w_cfg.get("format"))
         else:
             text = str(w_cfg.get("text", ""))
@@ -527,8 +586,9 @@ class LayoutRenderer:
 
         b_min = float(w_cfg.get("min", 0))
         b_max = float(w_cfg.get("max", 100))
-        val_key = w_cfg.get("value")
-        raw_val = float(self.data.get(val_key, b_min)) if val_key else b_min
+        val_expr = w_cfg.get("value")
+        evaluated = evaluate_value_expr(val_expr, self.data) if val_expr else None
+        raw_val = float(evaluated) if evaluated is not None else b_min
         clamped_val = max(b_min, min(b_max, raw_val))
 
         bg_color = parse_hex_color(w_cfg.get("bg_color", "#333333"))
@@ -574,7 +634,7 @@ class LayoutRenderer:
             wave = math.sin(t * freq1 + phase) * amp + math.cos(t * freq2) * (amp * 0.5)
             noise = (random.random() - 0.5) * (amp * 0.3)
             val = base_val + wave + noise
-            if "use" in key or "percent" in key:
+            if key in ("cpu_use", "gpu_use") or "percent" in key:
                 val = max(0.0, min(100.0, val))
             elif val < 0:
                 val = 0.0
@@ -584,8 +644,45 @@ class LayoutRenderer:
         pts[-1] = base_val
         return pts
 
-    def _render_chart(self, img: Image.Image, w_cfg: Dict[str, Any]):
-        """Renderiza gráfico temporal de séries de linhas idêntico ao LVGL."""
+    @staticmethod
+    def _compute_auto_scale(
+        obs_min: float,
+        obs_max: float,
+        has_y_min: bool,
+        cfg_y_min: float,
+        has_y_max: bool,
+        cfg_y_max: float,
+    ) -> Tuple[float, float]:
+        target_min = cfg_y_min if has_y_min else obs_min
+        target_max = max(obs_max, cfg_y_max) if has_y_max else obs_max
+        raw_span = target_max - target_min
+        if raw_span <= 1e-4:
+            if has_y_min:
+                return target_min, target_min + 1.0
+            return target_min - 1.0, target_max + 1.0
+
+        mag = 10.0 ** math.floor(math.log10(raw_span))
+        norm = raw_span / mag
+        if norm <= 1.5:
+            step = 0.2 * mag
+        elif norm <= 3.0:
+            step = 0.5 * mag
+        elif norm <= 7.0:
+            step = 1.0 * mag
+        else:
+            step = 2.0 * mag
+
+        pad = raw_span * 0.05
+        out_min = cfg_y_min if has_y_min else (math.floor((target_min - pad) / step) * step)
+        out_max = math.ceil((target_max + pad) / step) * step
+        if has_y_max and out_max < cfg_y_max:
+            out_max = cfg_y_max
+        if out_max <= out_min:
+            out_max = out_min + step
+        return out_min, out_max
+
+    def _render_chart(self, img: Image.Image, w_cfg: Dict[str, Any], is_multi: bool = False):
+        """Renderiza gráfico temporal chart (escala única) ou chart_multi (escala por série) idêntico ao LVGL."""
         cw = w_cfg.get("w") or w_cfg.get("width", 212)
         ch = w_cfg.get("h") or w_cfg.get("height", 94)
         x = w_cfg.get("x", 0)
@@ -594,9 +691,6 @@ class LayoutRenderer:
         chart_x, chart_y = self._compute_anchor(align, x, y, cw, ch)
 
         pts_cnt = int(w_cfg.get("points", 30))
-        auto_scale = bool(w_cfg.get("auto_scale", True))
-        cfg_ymin = float(w_cfg.get("y_min", 0))
-        cfg_ymax = float(w_cfg.get("y_max", 144))
 
         series_list = w_cfg.get("series", [])
         if not series_list:
@@ -609,55 +703,85 @@ class LayoutRenderer:
             if s_cond and not evaluate_condition(s_cond, self.data):
                 continue
 
-            val_key = s.get("value")
-            if not val_key:
+            val_expr = s.get("value")
+            if not val_expr:
                 continue
 
-            raw_val = self.data.get(val_key, 0)
-            try:
-                base_val = float(raw_val)
-            except (ValueError, TypeError):
-                base_val = 0.0
+            key, has_math, scale, offset = parse_linear_expr(val_expr)
+            raw_val = self.data.get(key, 0)
+            if isinstance(raw_val, list) and raw_val:
+                curve_points = [
+                    (float(v) * scale + offset) if has_math else float(v)
+                    for v in (raw_val[-pts_cnt:] if len(raw_val) >= pts_cnt else ([raw_val[0]] * (pts_cnt - len(raw_val)) + raw_val))
+                ]
+            else:
+                try:
+                    base_val = float(evaluate_value_expr(val_expr, self.data) or 0.0)
+                except (ValueError, TypeError):
+                    base_val = 0.0
+                curve_points = self._generate_series_curve(key or val_expr, base_val, pts_cnt)
 
             color = parse_hex_color(s.get("color", "#00E676"))
-            curve_points = self._generate_series_curve(val_key, base_val, pts_cnt)
+            s_has_min = s.get("y_min") is not None
+            s_has_max = s.get("y_max") is not None
+            s_min = float(s["y_min"]) if s_has_min else 0.0
+            s_max = float(s["y_max"]) if s_has_max else 100.0
+            s_auto = bool(s["auto_scale"]) if "auto_scale" in s else (not s_has_max)
+
             active_series.append({
-                "key": val_key,
+                "key": val_expr,
                 "color": color,
                 "points": curve_points,
+                "has_y_min": s_has_min,
+                "has_y_max": s_has_max,
+                "cfg_y_min": s_min,
+                "cfg_y_max": s_max,
+                "auto_scale": s_auto,
             })
 
         if not active_series:
             return
 
-        # Determina escala Y
-        if auto_scale:
-            all_vals = [p for s in active_series for p in s["points"]]
-            max_val = max(all_vals) if all_vals else cfg_ymax
-            # Arredonda para múltiplo de 20 (mínimo 60), conforme firmware
-            scaled_max = ((int(max_val) + 19) // 20) * 20
-            if scaled_max < 60:
-                scaled_max = 60
-            y_max = float(max(cfg_ymax, scaled_max))
-            y_min = cfg_ymin
-        else:
-            y_min = cfg_ymin
-            y_max = cfg_ymax
+        if not is_multi:
+            w_has_min = w_cfg.get("y_min") is not None
+            w_has_max = w_cfg.get("y_max") is not None
+            w_min = float(w_cfg["y_min"]) if w_has_min else 0.0
+            w_max = float(w_cfg["y_max"]) if w_has_max else 100.0
+            w_auto = bool(w_cfg["auto_scale"]) if "auto_scale" in w_cfg else (not w_has_max)
 
-        # Desenha as séries de linhas
+            if w_auto:
+                all_vals = [p for s in active_series for p in s["points"]]
+                shared_min, shared_max = self._compute_auto_scale(
+                    min(all_vals), max(all_vals), w_has_min, w_min, w_has_max, w_max
+                )
+            else:
+                shared_min, shared_max = w_min, (w_max if w_max > w_min else w_min + 1.0)
+
+        # Desenha as séries de linhas normalizando em [0..1000] como no LVGL
         overlay = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         d = ImageDraw.Draw(overlay)
 
         for s in active_series:
-            coords = []
             pts = s["points"]
+            if is_multi:
+                if s["auto_scale"]:
+                    y_min, y_max = self._compute_auto_scale(
+                        min(pts), max(pts), s["has_y_min"], s["cfg_y_min"], s["has_y_max"], s["cfg_y_max"]
+                    )
+                else:
+                    y_min = s["cfg_y_min"]
+                    y_max = s["cfg_y_max"] if s["cfg_y_max"] > y_min else y_min + 1.0
+            else:
+                y_min, y_max = shared_min, shared_max
+
+            coords = []
+            span = y_max - y_min
             for i, val in enumerate(pts):
-                # X linearmente distribuído de 0 a cw - 1
                 px = int(round((cw - 1) * i / max(1, pts_cnt - 1)))
-                # Y mapeado de [y_min, y_max] para [ch - 1, 0]
                 clamped = max(y_min, min(y_max, val))
-                ratio = (clamped - y_min) / (y_max - y_min) if y_max > y_min else 0.0
-                py = int(round((ch - 1) * (1.0 - ratio)))
+                ratio = (clamped - y_min) / span if span > 1e-6 else 0.0
+                norm_val = round(ratio * 1000.0)
+                py = int(round((ch - 1) * (1.0 - (norm_val / 1000.0))))
                 coords.append((px, py))
 
             # Conecta pontos com linha contínua de 2px
@@ -687,7 +811,9 @@ class LayoutRenderer:
             elif w_type == "bar":
                 self._render_bar(screen, w)
             elif w_type == "chart":
-                self._render_chart(screen, w)
+                self._render_chart(screen, w, is_multi=False)
+            elif w_type == "chart_multi":
+                self._render_chart(screen, w, is_multi=True)
 
         return screen
 

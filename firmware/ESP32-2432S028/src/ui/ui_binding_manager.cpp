@@ -1,9 +1,86 @@
 #include "ui/ui_binding_manager.h"
 #include "ui/ui_format.h"
+#include <math.h>
 
 static std::vector<DynamicBinding> g_bindings;
 static std::vector<VisibilityBinding> g_visibility_bindings;
 static std::vector<ChartScaleTracker> g_charts;
+
+static constexpr lv_coord_t CHART_NORM_MIN = 0;
+static constexpr lv_coord_t CHART_NORM_MAX = 1000;
+
+static lv_coord_t normalize_chart_value(float val, float min_v, float max_v) {
+    float span = max_v - min_v;
+    if (span <= 1e-6f) {
+        return CHART_NORM_MIN;
+    }
+    float t = (val - min_v) / span;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    return (lv_coord_t)lroundf(t * (float)CHART_NORM_MAX);
+}
+
+static void compute_auto_scale(
+    const ChartScaleTracker& ct,
+    float obs_min,
+    float obs_max,
+    float& out_min,
+    float& out_max
+) {
+    float target_min = ct.has_y_min ? ct.cfg_y_min : obs_min;
+    float target_max = ct.has_y_max ? fmaxf(obs_max, ct.cfg_y_max) : obs_max;
+
+    float raw_span = target_max - target_min;
+    if (raw_span <= 1e-4f) {
+        if (ct.has_y_min) {
+            out_min = target_min;
+            out_max = target_min + 1.0f;
+        } else {
+            out_min = target_min - 1.0f;
+            out_max = target_max + 1.0f;
+        }
+        return;
+    }
+
+    float mag = powf(10.0f, floorf(log10f(raw_span)));
+    float norm = raw_span / mag;
+    float step = mag;
+    if (norm <= 1.5f) step = 0.2f * mag;
+    else if (norm <= 3.0f) step = 0.5f * mag;
+    else if (norm <= 7.0f) step = 1.0f * mag;
+    else step = 2.0f * mag;
+
+    float pad = raw_span * 0.05f;
+    out_min = ct.has_y_min ? ct.cfg_y_min : (floorf((target_min - pad) / step) * step);
+    out_max = ceilf((target_max + pad) / step) * step;
+    if (ct.has_y_max && out_max < ct.cfg_y_max) {
+        out_max = ct.cfg_y_max;
+    }
+    if (out_max <= out_min) {
+        out_max = out_min + step;
+    }
+}
+
+static void renormalize_tracker_series(ChartScaleTracker& ct) {
+    for (size_t b_idx : ct.binding_indices) {
+        if (b_idx >= g_bindings.size()) continue;
+        DynamicBinding& b = g_bindings[b_idx];
+        if (!b.obj || !b.series) continue;
+
+        lv_coord_t* y_arr = lv_chart_get_y_array(b.obj, b.series);
+        if (!y_arr) continue;
+
+        size_t len = b.raw_history.size();
+        for (size_t k = 0; k < len; k++) {
+            if (y_arr[k] != LV_CHART_POINT_NONE) {
+                y_arr[k] = normalize_chart_value(b.raw_history[k], ct.eff_min, ct.eff_max);
+            }
+        }
+    }
+    if (ct.chart_obj) {
+        lv_chart_refresh(ct.chart_obj);
+    }
+}
 
 void UIBinding_Clear() {
     g_bindings.clear();
@@ -12,7 +89,19 @@ void UIBinding_Clear() {
 }
 
 void UIBinding_RegisterWidget(const DynamicBinding& binding) {
+    size_t idx = g_bindings.size();
     g_bindings.push_back(binding);
+    DynamicBinding& stored = g_bindings.back();
+
+    if (stored.type == WIDGET_CHART_SERIES &&
+        stored.chart_index >= 0 &&
+        stored.chart_index < (int)g_charts.size()) {
+        ChartScaleTracker& ct = g_charts[stored.chart_index];
+        if (ct.points > 0) {
+            stored.raw_history.assign((size_t)ct.points, 0.0f);
+        }
+        ct.binding_indices.push_back(idx);
+    }
 }
 
 void UIBinding_RegisterVisibility(const VisibilityBinding& vb) {
@@ -39,12 +128,14 @@ int UIBinding_RegisterChart(const ChartScaleTracker& tracker) {
     int idx = (int)g_charts.size();
     g_charts.push_back(tracker);
     ChartScaleTracker& stored = g_charts.back();
-    stored.head = 0;
-    stored.count = 0;
-    if (stored.auto_scale && stored.points > 0) {
-        stored.history.assign((size_t)(stored.points * 2), 0);
+    if (!stored.auto_scale) {
+        stored.eff_min = stored.cfg_y_min;
+        stored.eff_max = (stored.cfg_y_max > stored.cfg_y_min) ? stored.cfg_y_max : (stored.cfg_y_min + 1.0f);
+        stored.has_scale_initialized = true;
     } else {
-        stored.history.clear();
+        stored.eff_min = stored.has_y_min ? stored.cfg_y_min : 0.0f;
+        stored.eff_max = stored.has_y_max ? stored.cfg_y_max : (stored.eff_min + 1.0f);
+        stored.has_scale_initialized = false;
     }
     return idx;
 }
@@ -72,7 +163,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
     }
 
     // 2. Atualiza valores dos widgets com base em value
-    for (const auto& bind : g_bindings) {
+    for (auto& bind : g_bindings) {
         if (doc[bind.expr.key].isNull()) continue;
 
         JsonVariantConst val = doc[bind.expr.key];
@@ -82,42 +173,78 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
             if (bind.expr.is_logical) {
                 bool b = UI_EvaluateBool(bind.expr, doc);
                 UI_FormatLabelBool(b, bind.format, text_buffer, sizeof(text_buffer));
+            } else if (bind.expr.has_math) {
+                float f = UI_EvaluateNumeric(bind.expr, val);
+                UI_FormatLabelFloat(f, bind.format, text_buffer, sizeof(text_buffer));
             } else {
                 UI_FormatLabelValue(val, bind.format, text_buffer, sizeof(text_buffer));
             }
             lv_label_set_text(bind.obj, text_buffer);
         }
         else if (bind.type == WIDGET_CHART_SERIES && bind.series != nullptr) {
-            int num_val = 0;
+            float num_val = 0.0f;
             if (bind.expr.is_logical) {
-                num_val = UI_EvaluateBool(bind.expr, doc) ? 1 : 0;
+                num_val = UI_EvaluateBool(bind.expr, doc) ? 1.0f : 0.0f;
             } else {
-                num_val = val.as<int>();
+                num_val = UI_EvaluateNumeric(bind.expr, val);
             }
-            lv_chart_set_next_value(bind.obj, bind.series, num_val);
+
+            uint16_t slot = lv_chart_get_x_start_point(bind.obj, bind.series);
+            if (slot < bind.raw_history.size()) {
+                bind.raw_history[slot] = num_val;
+            }
+
+            if (bind.chart_index < 0 || bind.chart_index >= (int)g_charts.size()) {
+                lv_chart_set_next_value(bind.obj, bind.series, normalize_chart_value(num_val, 0.0f, 100.0f));
+                continue;
+            }
+
+            ChartScaleTracker& ct = g_charts[bind.chart_index];
+            lv_coord_t norm_val = normalize_chart_value(num_val, ct.eff_min, ct.eff_max);
+            lv_chart_set_next_value(bind.obj, bind.series, norm_val);
 
             bool series_hidden = (bind.series->hidden != 0);
+            if (ct.auto_scale && !series_hidden) {
+                float obs_min = 0.0f;
+                float obs_max = 0.0f;
+                bool has_obs = false;
 
-            if (!series_hidden && bind.chart_index >= 0 && bind.chart_index < (int)g_charts.size()) {
-                ChartScaleTracker& ct = g_charts[bind.chart_index];
-                if (ct.auto_scale && !ct.history.empty()) {
-                    if (num_val > 0) {
-                        ct.history[ct.head] = num_val;
-                        ct.head = (ct.head + 1) % ct.history.size();
-                        if (ct.count < ct.history.size()) {
-                            ct.count++;
-                        }
+                for (size_t b_idx : ct.binding_indices) {
+                    if (b_idx >= g_bindings.size()) continue;
+                    const DynamicBinding& b = g_bindings[b_idx];
+                    if (!b.obj || !b.series || b.series->hidden != 0) continue;
 
-                        int current_max = ct.y_max;
-                        for (size_t i = 0; i < ct.count; i++) {
-                            if (ct.history[i] > current_max) current_max = ct.history[i];
+                    const lv_coord_t* y_arr = lv_chart_get_y_array(b.obj, b.series);
+                    if (!y_arr) continue;
+
+                    size_t len = b.raw_history.size();
+                    for (size_t k = 0; k < len; k++) {
+                        if (y_arr[k] != LV_CHART_POINT_NONE) {
+                            float v = b.raw_history[k];
+                            if (!has_obs) {
+                                obs_min = v;
+                                obs_max = v;
+                                has_obs = true;
+                            } else {
+                                if (v < obs_min) obs_min = v;
+                                if (v > obs_max) obs_max = v;
+                            }
                         }
-                        int step = 20;
-                        if (current_max <= 20) step = 4;
-                        else if (current_max <= 40) step = 10;
-                        int scaled_max = ((current_max + step - 1) / step) * step;
-                        if (ct.y_max >= 60 && scaled_max < 60) scaled_max = 60;
-                        lv_chart_set_range(ct.chart_obj, LV_CHART_AXIS_PRIMARY_Y, ct.y_min, scaled_max);
+                    }
+                }
+
+                if (has_obs) {
+                    float new_min = ct.eff_min;
+                    float new_max = ct.eff_max;
+                    compute_auto_scale(ct, obs_min, obs_max, new_min, new_max);
+
+                    if (!ct.has_scale_initialized ||
+                        fabsf(new_min - ct.eff_min) > 1e-4f ||
+                        fabsf(new_max - ct.eff_max) > 1e-4f) {
+                        ct.eff_min = new_min;
+                        ct.eff_max = new_max;
+                        ct.has_scale_initialized = true;
+                        renormalize_tracker_series(ct);
                     }
                 }
             }
@@ -127,7 +254,7 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
             if (bind.expr.is_logical) {
                 num_val = UI_EvaluateBool(bind.expr, doc) ? 100 : 0;
             } else {
-                num_val = val.as<int>();
+                num_val = (int)lroundf(UI_EvaluateNumeric(bind.expr, val));
             }
             lv_bar_set_value(bind.obj, num_val, LV_ANIM_OFF);
         }

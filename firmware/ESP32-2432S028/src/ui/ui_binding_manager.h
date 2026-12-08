@@ -20,6 +20,7 @@ struct DynamicBinding {
     String format;
     lv_chart_series_t* series;
     int chart_index;
+    std::vector<float> raw_history;
 };
 
 struct VisibilityBinding {
@@ -31,14 +32,17 @@ struct VisibilityBinding {
 };
 
 struct ChartScaleTracker {
-    lv_obj_t* chart_obj;
-    int points;
-    bool auto_scale;
-    int y_min;
-    int y_max;
-    std::vector<int> history;
-    size_t head = 0;
-    size_t count = 0;
+    lv_obj_t* chart_obj = nullptr;
+    int points = 30;
+    bool auto_scale = true;
+    bool has_y_min = false;
+    bool has_y_max = false;
+    float cfg_y_min = 0.0f;
+    float cfg_y_max = 100.0f;
+    float eff_min = 0.0f;
+    float eff_max = 100.0f;
+    bool has_scale_initialized = false;
+    std::vector<size_t> binding_indices;
 };
 
 void UIBinding_Clear();

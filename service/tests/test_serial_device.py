@@ -14,7 +14,7 @@ from device.serial_device import (
     decode_frame,
     encode_frame,
 )
-from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor
+from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor, NetworkTelemetry
 
 
 def test_serial_device_yaml_layout_loading():
@@ -66,17 +66,18 @@ def test_serial_device_telemetry_payload():
         fps_out=120, fps_out_min=90, ft_out=8.33,
         fg_active=True
     )
+    net = NetworkTelemetry(rx_bytes_per_sec=5 * 1024 * 1024, tx_bytes_per_sec=1024 * 1024)
 
-    payload = dev._format_telemetry_payload((cpu, gpu, frame))
+    payload = dev._format_telemetry_payload((cpu, gpu, frame, net))
     assert payload["type"] == "data"
     assert payload["cpu_use"] == 50
     assert payload["cpu_clock"] == 4000
     assert payload["cpu_temp"] == 60
-    assert payload["ram_use"] == 8.0
+    assert payload["ram_use"] == 8192
     assert payload["gpu_use"] == 90
     assert payload["gpu_clock"] == 2200
     assert payload["gpu_temp"] == 70
-    assert payload["vram_use"] == 4.0
+    assert payload["vram_use"] == 4096
     assert payload["fps_app"] == 60
     assert payload["fps_app_min"] == 45
     assert payload["fps_out"] == 120
@@ -84,6 +85,8 @@ def test_serial_device_telemetry_payload():
     assert payload["ft_app"] == 16.66
     assert payload["ft_out"] == 8.33
     assert payload["fg_active"] is True
+    assert payload["net_down"] == 5120
+    assert payload["net_up"] == 1024
 
 
 class _FakeByteSerial:

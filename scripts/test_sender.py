@@ -111,7 +111,6 @@ def load_layout_payload(layout_file: str) -> dict:
 
 
 data_counter = 0
-freq_is_ghz = False
 
 
 def generate_telemetry_data():
@@ -134,20 +133,20 @@ def generate_telemetry_data():
         fps_out_min = fps_app_min
         ft_out = ft_app
 
-    c_clk = round(random.uniform(3.8, 4.4), 2) if freq_is_ghz else random.randint(3800, 4400)
-    g_clk = round(random.uniform(2.1, 2.45), 2) if freq_is_ghz else random.randint(2100, 2450)
+    c_clk = random.randint(3800, 4400)
+    g_clk = random.randint(2100, 2450)
 
     return {
         "type": "data",
         "cpu_use": random.randint(40, 85),
         "cpu_clock": c_clk,
         "cpu_temp": random.randint(55, 75),
-        "ram_use": round(random.uniform(6.5, 12.0), 1),
+        "ram_use": random.randint(6656, 12288),
         
         "gpu_use": random.randint(50, 99),
         "gpu_clock": g_clk,
         "gpu_temp": random.randint(45, 68),
-        "vram_use": round(random.uniform(4.5, 7.8), 1),
+        "vram_use": random.randint(4608, 7987),
         
         "fps_app": fps_app,
         "fps_app_min": fps_app_min,
@@ -156,7 +155,9 @@ def generate_telemetry_data():
         "fps_out": fps_out,
         "fps_out_min": fps_out_min,
         "ft_out": ft_out,
-        "fg_active": fg_active
+        "fg_active": fg_active,
+        "net_down": random.randint(1024, 15360),
+        "net_up": random.randint(256, 4096),
     }
 
 
@@ -221,8 +222,6 @@ def main():
 
         # 3. Carrega e envia Layout Dinâmico (YAML -> MessagePack)
         layout_data = load_layout_payload(args.layout)
-        global freq_is_ghz
-        freq_is_ghz = any(str(w.get("text", "")).strip().lower() == "ghz" for w in layout_data.get("widgets", []))
         layout_frame = encode_frame(layout_data)
         ser.write(layout_frame)
         widgets_count = len(layout_data.get("widgets", []))

@@ -127,20 +127,28 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         self.assertTrue(telemetry.fg_active)
 
     def test_hardware_monitor_default_provider(self):
-        config = DaemonConfig()
-        self.assertEqual(config.frame_source, "vulkan")
-        hw_mon = HardwareMonitor(config, frame_monitor=self.monitor)
-        self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
-
-    def test_hardware_monitor_unknown_frame_source_falls_back_to_vulkan(self):
         os.environ["MONTRICS_LAYER_PORT"] = "19882"
         try:
-            config = DaemonConfig(frame_source="invalid_source")
+            config = DaemonConfig()
             hw_mon = HardwareMonitor(config)
             self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
             hw_mon.stop()
         finally:
             del os.environ["MONTRICS_LAYER_PORT"]
+
+    def test_daemon_config_ignores_legacy_keys(self):
+        config = DaemonConfig.from_dict({
+            "frame_source": "mangohud",
+            "temp_unit": "F",
+            "mem_unit": "MB",
+            "freq_unit": "GHz",
+            "device_serial_port": "/dev/ttyUSB0",
+        })
+        self.assertFalse(hasattr(config, "frame_source"))
+        self.assertFalse(hasattr(config, "temp_unit"))
+        self.assertFalse(hasattr(config, "mem_unit"))
+        self.assertFalse(hasattr(config, "freq_unit"))
+        self.assertEqual(config.device_serial_port, "/dev/ttyUSB0")
 
     def test_concurrent_udp_updates_and_reads_are_thread_safe(self):
         import threading

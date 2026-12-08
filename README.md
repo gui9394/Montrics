@@ -161,7 +161,7 @@ poetry install
 poetry run python daemon.py
 ```
 
-O daemon lerá as configurações de `~/.config/Montrics/config.toml` (criando o arquivo padrão na primeira execução, onde você deve informar `device_serial_port` e pode escolher `frame_source = "vulkan"` ou `"mangohud"`), realizará o handshake com o display Montrics, enviará o layout configurado e iniciará o envio das leituras de hardware. Para diagnóstico da camada Vulkan em arquivo (`~/montrics_layer.log`), defina `MONTRICS_LAYER_DEBUG=1`.
+O daemon lerá as configurações de `~/.config/Montrics/config.toml` (criando o arquivo padrão na primeira execução, onde você deve informar `device_serial_port`), realizará o handshake com o display Montrics, enviará o layout configurado e iniciará o envio das leituras de hardware. Para diagnóstico da camada Vulkan em arquivo (`~/montrics_layer.log`), defina `MONTRICS_LAYER_DEBUG=1`.
 
 ---
 

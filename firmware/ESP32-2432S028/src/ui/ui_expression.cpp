@@ -1,4 +1,78 @@
 #include "ui/ui_expression.h"
+#include <ctype.h>
+#include <stdlib.h>
+
+static bool parse_linear_math(const String& s, DynamicExpr& expr) {
+    int len = (int)s.length();
+    int key_end = 0;
+    while (key_end < len) {
+        char c = s[key_end];
+        if (isspace((unsigned char)c) || c == '*' || c == '/' || c == '+' || c == '-') {
+            break;
+        }
+        key_end++;
+    }
+
+    if (key_end == 0 || key_end >= len) {
+        return false;
+    }
+
+    String rest = s.substring(key_end);
+    rest.trim();
+    if (rest.length() == 0) {
+        return false;
+    }
+
+    float scale = 1.0f;
+    float offset = 0.0f;
+    const char* p = rest.c_str();
+    bool parsed_any = false;
+
+    while (*p != '\0') {
+        while (*p != '\0' && isspace((unsigned char)*p)) p++;
+        if (*p == '\0') break;
+
+        char op = *p++;
+        if (op != '*' && op != '/' && op != '+' && op != '-') {
+            return false;
+        }
+
+        while (*p != '\0' && isspace((unsigned char)*p)) p++;
+        if (*p == '\0') return false;
+
+        char* endptr = nullptr;
+        float operand = strtof(p, &endptr);
+        if (endptr == p) {
+            return false;
+        }
+
+        if (op == '*') {
+            scale *= operand;
+            offset *= operand;
+        } else if (op == '/') {
+            if (operand == 0.0f) return false;
+            scale /= operand;
+            offset /= operand;
+        } else if (op == '+') {
+            offset += operand;
+        } else {
+            offset -= operand;
+        }
+
+        parsed_any = true;
+        p = endptr;
+    }
+
+    if (!parsed_any) return false;
+
+    expr.key = s.substring(0, key_end);
+    expr.op = OP_DIRECT_VALUE;
+    expr.is_logical = false;
+    expr.has_math = true;
+    expr.scale = scale;
+    expr.offset = offset;
+    return true;
+}
 
 DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition) {
     DynamicExpr expr;
@@ -66,7 +140,12 @@ DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition) 
         return expr;
     }
 
-    // 4. Sem operadores lógicos explícitos
+    // 4. Expressão aritmética linear simples em value: chave [*|/ fator] [+|- offset]
+    if (!default_is_condition && parse_linear_math(s, expr)) {
+        return expr;
+    }
+
+    // 5. Sem operadores lógicos ou aritméticos explícitos
     expr.key = s;
     if (default_is_condition) {
         expr.op = OP_TRUTHY;
@@ -97,7 +176,7 @@ bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc) {
         }
     }
 
-    float num_val = val.as<float>();
+    float num_val = UI_EvaluateNumeric(expr, val);
     switch (expr.op) {
         case OP_TRUTHY: return num_val != 0.0f;
         case OP_NOT: return num_val == 0.0f;
@@ -108,4 +187,9 @@ bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc) {
         case OP_DIRECT_VALUE: return num_val != 0.0f;
         default: return true;
     }
+}
+
+float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val) {
+    float num = val.as<float>();
+    return expr.has_math ? (num * expr.scale + expr.offset) : num;
 }

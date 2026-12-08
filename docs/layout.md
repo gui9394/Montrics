@@ -172,7 +172,7 @@ Exibe textos estáticos ou valores de telemetria formatados.
 
 **Propriedades específicas:**
 - `text`: Texto estático inicial.
-- `value`: Chave de telemetria a monitorar (ex: `cpu_temp`, `fps_out`).
+- `value`: Chave de telemetria ou expressão linear simples para conversão na exibição (ex: `cpu_temp`, `"cpu_clock / 1000"`, `"ram_use / 1024"`, `"cpu_temp * 1.8 + 32"`).
 - `font`: Nome da fonte. Pode ser o `id` de uma fonte dinâmica customizada (declarada na seção `fonts:`) ou uma das fontes mínimas mantidas no firmware para a tela inicial:
   - Fontes Dinâmicas: qualquer `id` declarado na seção `fonts:` (ex: `roboto_bold_16`, `digital_num`).
   - Fontes da Tela Inicial / Fallback: `montserrat_10` e `montserrat_20`.
@@ -209,9 +209,11 @@ Renderiza imagens e ícones. Se a imagem for uma máscara alfa (como ícones mon
 
 ---
 
-### 5.3. Widget `chart`
+### 5.3. Widgets `chart` e `chart_multi`
 
-Renderiza um gráfico de linhas para histórico temporal de métricas (FPS, Frametime, Temperatura, etc.).
+Renderizam gráficos de linhas para histórico temporal de métricas (FPS, Frametime, Temperatura, Clock, etc.).
+
+- **`type: chart`** (escala única compartilhada pelo gráfico inteiro, ideal para séries na mesma grandeza como FPS):
 
 ```yaml
 - id: fps_chart
@@ -223,7 +225,6 @@ Renderiza um gráfico de linhas para histórico temporal de métricas (FPS, Fram
   points: 30
   auto_scale: true
   y_min: 0
-  y_max: 144
   series:
     - value: fps_out
       color: "#ED1C24"
@@ -237,14 +238,44 @@ Renderiza um gráfico de linhas para histórico temporal de métricas (FPS, Fram
       condition: "fg_active"
 ```
 
+- **`type: chart_multi`** (escala independente configurada diretamente por série, ideal para misturar grandezas diferentes no mesmo bloco):
+
+```yaml
+- id: cpu_chart
+  type: chart_multi
+  x: 10
+  y: 10
+  w: 134
+  h: 90
+  points: 30
+  series:
+    - value: cpu_use
+      color: "#ED1C24"
+      auto_scale: false
+      y_min: 0
+      y_max: 100
+    - value: cpu_clock
+      color: "#FF4D4D"
+      auto_scale: false
+      y_min: 0
+      y_max: 6000
+    - value: ram_use
+      color: "#969797"
+      auto_scale: true
+      y_min: 0
+```
+
 **Propriedades específicas:**
 - `points`: Número de pontos no histórico horizontal (padrão: `30`).
-- `auto_scale`: Se `true`, ajusta o limite superior do eixo Y automaticamente com base nos valores máximos do histórico (arredondando para múltiplos de 20).
-- `y_min`, `y_max`: Limites inicial e máximo do eixo Y.
+- `auto_scale`, `y_min`, `y_max` (aceitam valores decimais `float`):
+  - No widget **`chart`**, são definidos no nível do gráfico e compartilhados por todas as séries.
+  - No widget **`chart_multi`**, **não** são definidos globalmente no gráfico, mas individualmente dentro de cada item de `series`.
+  - Se `auto_scale` for `true`, a faixa ajusta-se dinamicamente aos valores visíveis (sem piso artificial) e re-normaliza o histórico existente quando os limites mudam.
 - `series`: Lista de curvas desenhadas no gráfico:
-  - `value`: Chave de telemetria vinculada à série.
+  - `value`: Chave de telemetria (ou expressão linear) vinculada à série.
   - `color`: Cor hexadecimal da linha.
   - `condition`: Expressão lógica opcional. Se a condição for falsa, a série é oculta via `lv_chart_hide_series`.
+  - `auto_scale`, `y_min`, `y_max` *(somente em `chart_multi`)*: Configuração de escala independente da série.
 
 > [!TIP]
 > **Ordem das Séries no Gráfico:**
@@ -366,7 +397,7 @@ widgets:
 
 Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) suportam expressões lógicas interpretadas pelo motor de UI:
 
-### Operadores Suportados
+### Operadores Lógicos Suportados (`condition` / booleano em `value`)
 
 | Sintaxe | Exemplo | Comportamento |
 | :--- | :--- | :--- |
@@ -375,7 +406,19 @@ Tanto a visibilidade de widgets (`condition`) quanto o valor exibido (`value`) s
 | `chave > valor` | `"cpu_temp > 80"` | Verdadeiro se o valor numérico for maior que o limite. |
 | `chave < valor` | `"fps_app < 30"` | Verdadeiro se o valor numérico for menor que o limite. |
 | `chave >= valor` | `"gpu_use >= 90"` | Verdadeiro se o valor numérico for maior ou igual ao limite. |
-| `chave <= valor` | `"ram_use <= 4"` | Verdadeiro se o valor numérico for menor ou igual ao limite. |
+| `chave <= valor` | `"ram_use <= 4096"` | Verdadeiro se o valor numérico for menor ou igual ao limite. |
+
+### Conversões Lineares na Exibição (`value`)
+
+Como o protocolo serial envia unidades canônicas inteiras (`MHz`, `MB`, `°C`), o campo `value` aceita expressões lineares simples no formato `chave [*|/ fator] [+|- offset]` avaliadas apenas na renderização:
+
+| Conversão | Exemplo de `value` | `format` recomendado |
+| :--- | :--- | :--- |
+| `MHz` → `GHz` | `"cpu_clock / 1000"` | `"%.2f"` |
+| `MB` → `GB` | `"ram_use / 1024"` | `"%.1f"` |
+| `KB/s` → `MB/s` | `"net_down / 1024"` | `"%.1f"` |
+| `°C` → `°F` | `"cpu_temp * 1.8 + 32"` | `"%.0f"` |
+| `°C` → `K` | `"cpu_temp + 273.15"` | `"%.0f"` |
 
 ### Efeito da Condição na Interface
 - **Widgets Comuns (`label`, `image`, `dot`, `bar`):** Quando a `condition` é falsa, a flag `LV_OBJ_FLAG_HIDDEN` é adicionada ao objeto, tornando-o completamente invisível sem quebrar o layout dos demais componentes.
@@ -392,11 +435,11 @@ O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria 
 | `cpu_use` | `int` | Percentual de uso global da CPU (0 a 100) | `45` |
 | `cpu_clock` | `int` | Frequência máxima/média de operação da CPU (MHz) | `4200` |
 | `cpu_temp` | `int` | Temperatura do processador (°C) | `62` |
-| `ram_use` | `float` | Memória RAM utilizada pelo sistema (GB) | `9.4` |
+| `ram_use` | `int` | Memória RAM utilizada pelo sistema em Megabytes / MiB (`bytes / 1024^2`) | `8602` |
 | `gpu_use` | `int` | Percentual de utilização da GPU (0 a 100) | `98` |
 | `gpu_clock` | `int` | Clock atual do núcleo da GPU (MHz) | `2350` |
 | `gpu_temp` | `int` | Temperatura do chip gráfico (°C) | `58` |
-| `vram_use` | `float` | Memória de vídeo dedicada em uso (GB) | `6.2` |
+| `vram_use` | `int` | Memória de vídeo dedicada em uso em Megabytes / MiB (`bytes / 1024^2`) | `5939` |
 | `fps_app` | `int` | Taxa de quadros gerada pela engine da aplicação | `75` |
 | `fps_app_min` | `int` | 1% Low de FPS gerado pela aplicação | `52` |
 | `ft_app` | `float` | Tempo de quadro da engine da aplicação (ms) | `13.33` |
@@ -404,6 +447,11 @@ O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria 
 | `fps_out_min` | `int` | 1% Low final enviado ao display (com FG) | `104` |
 | `ft_out` | `float` | Tempo de quadro final exibido na tela (ms) | `6.67` |
 | `fg_active` | `bool` | Indica se Frame Generation (FSR 3 / DLSS 3) está ativo | `true` |
+| `net_down` | `int` | Taxa agregada de download das interfaces listadas em `net_interface` (KB/s) | `5120` |
+| `net_up` | `int` | Taxa agregada de upload das interfaces listadas em `net_interface` (KB/s) | `1024` |
+
+> [!NOTE]
+> **Configuração de Rede (`net_interface`):** Para evitar contagem dupla com `lo`, bridges Docker/Podman ou túneis VPN, informe a lista explícita de interfaces desejadas em `~/.config/Montrics/config.toml` (ex.: `net_interface = ["enp4s0"]`). Se a lista estiver vazia, o daemon emite `0` e registra no log as interfaces detectadas na máquina.
 
 ---
 

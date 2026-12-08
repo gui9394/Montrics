@@ -5,7 +5,7 @@ import struct
 import serial
 import threading
 import time
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Optional, Tuple
 
 try:
     import msgpack
@@ -18,7 +18,7 @@ except ImportError:
     yaml = None
 
 from config.models import DaemonConfig
-from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor
+from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor, NetworkTelemetry
 
 try:
     from .image_converter import process_layout_icons
@@ -149,40 +149,20 @@ class SerialDevice:
             except Exception:
                 logger.error("Error closing serial port", exc_info=True)
 
-    def _convert_temp(self, temp_c: int) -> int:
-        unit = (self.config.temp_unit or "C").upper().strip()
-        if unit in ("F", "°F", "FAHRENHEIT"):
-            return round(temp_c * 9 / 5 + 32)
-        elif unit in ("K", "KELVIN"):
-            return round(temp_c + 273.15)
-        return temp_c
-
-    def _convert_freq(self, freq_mhz: int) -> Union[float, int]:
-        unit = (self.config.freq_unit or "MHz").strip()
-        if unit.lower() == "ghz":
-            return round(freq_mhz / 1000.0, 2)
-        return freq_mhz
-
-    def _convert_mem(self, mem_bytes: int) -> float:
-        unit = (self.config.mem_unit or "GB").upper().strip()
-        if unit == "MB":
-            return round(mem_bytes / (1024**2), 1)
-        return round(mem_bytes / (1024**3), 1)
-
     def _format_telemetry_payload(
-        self, telemetry_tuple: Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry]
+        self, telemetry_tuple: Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry, NetworkTelemetry]
     ) -> Dict[str, Any]:
-        cpu, gpu, frame = telemetry_tuple
+        cpu, gpu, frame, net = telemetry_tuple
         return {
             "type": "data",
             "cpu_use": cpu.cpu_use,
-            "cpu_clock": self._convert_freq(cpu.cpu_clock),
-            "cpu_temp": self._convert_temp(cpu.cpu_temp),
-            "ram_use": self._convert_mem(cpu.ram_bytes),
+            "cpu_clock": int(cpu.cpu_clock),
+            "cpu_temp": int(cpu.cpu_temp),
+            "ram_use": round(cpu.ram_bytes / (1024**2)),
             "gpu_use": gpu.gpu_use,
-            "gpu_clock": self._convert_freq(gpu.gpu_clock),
-            "gpu_temp": self._convert_temp(gpu.gpu_temp),
-            "vram_use": self._convert_mem(gpu.vram_bytes),
+            "gpu_clock": int(gpu.gpu_clock),
+            "gpu_temp": int(gpu.gpu_temp),
+            "vram_use": round(gpu.vram_bytes / (1024**2)),
             "fps_app": frame.fps_app,
             "fps_app_min": frame.fps_app_min,
             "ft_app": round(frame.ft_app, 2),
@@ -190,6 +170,8 @@ class SerialDevice:
             "fps_out_min": frame.fps_out_min,
             "ft_out": round(frame.ft_out, 2),
             "fg_active": frame.fg_active,
+            "net_down": round(net.rx_bytes_per_sec / 1024),
+            "net_up": round(net.tx_bytes_per_sec / 1024),
         }
 
     def _connect_to_device(self) -> bool:

@@ -19,9 +19,13 @@ struct DynamicExpr {
     ExprOp op = OP_DIRECT_VALUE;
     float threshold = 0.0f;
     bool is_logical = false;
+    bool has_math = false;
+    float scale = 1.0f;
+    float offset = 0.0f;
 };
 
 DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition);
 bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc);
+float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val);
 
 #endif // UI_EXPRESSION_H

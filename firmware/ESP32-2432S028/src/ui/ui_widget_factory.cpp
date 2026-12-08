@@ -134,7 +134,8 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
 
             UIBinding_RegisterCondition(img, w);
         }
-        else if (strcasecmp(type_str, "chart") == 0) {
+        else if (strcasecmp(type_str, "chart") == 0 || strcasecmp(type_str, "chart_multi") == 0) {
+            bool is_multi = (strcasecmp(type_str, "chart_multi") == 0);
             lv_obj_t* chart = lv_chart_create(scr);
             int cw = (width == LV_SIZE_CONTENT) ? 212 : width;
             int ch = (height == LV_SIZE_CONTENT) ? 94 : height;
@@ -156,19 +157,20 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
 
             int pts = w["points"] | 30;
             lv_chart_set_point_count(chart, pts);
+            lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
 
-            int y_min = w["y_min"] | 0;
-            int y_max = w["y_max"] | 144;
-            bool auto_scale = w["auto_scale"] | true;
-            lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, y_min, y_max);
-
-            ChartScaleTracker ct;
-            ct.chart_obj = chart;
-            ct.points = pts;
-            ct.auto_scale = auto_scale;
-            ct.y_min = y_min;
-            ct.y_max = y_max;
-            int chart_idx = UIBinding_RegisterChart(ct);
+            int shared_tracker_idx = -1;
+            if (!is_multi) {
+                ChartScaleTracker ct;
+                ct.chart_obj = chart;
+                ct.points = pts;
+                ct.has_y_min = !w["y_min"].isNull();
+                ct.has_y_max = !w["y_max"].isNull();
+                ct.cfg_y_min = ct.has_y_min ? w["y_min"].as<float>() : 0.0f;
+                ct.cfg_y_max = ct.has_y_max ? w["y_max"].as<float>() : 100.0f;
+                ct.auto_scale = w["auto_scale"].isNull() ? !ct.has_y_max : w["auto_scale"].as<bool>();
+                shared_tracker_idx = UIBinding_RegisterChart(ct);
+            }
 
             UIBinding_RegisterCondition(chart, w);
 
@@ -178,6 +180,19 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
                     const char* s_color_str = s["color"] | "#00E676";
                     lv_color_t s_color = UI_ParseHexColor(s_color_str, lv_color_hex(0x00E676));
                     lv_chart_series_t* ser = lv_chart_add_series(chart, s_color, LV_CHART_AXIS_PRIMARY_Y);
+
+                    int series_tracker_idx = shared_tracker_idx;
+                    if (is_multi) {
+                        ChartScaleTracker s_ct;
+                        s_ct.chart_obj = chart;
+                        s_ct.points = pts;
+                        s_ct.has_y_min = !s["y_min"].isNull();
+                        s_ct.has_y_max = !s["y_max"].isNull();
+                        s_ct.cfg_y_min = s_ct.has_y_min ? s["y_min"].as<float>() : 0.0f;
+                        s_ct.cfg_y_max = s_ct.has_y_max ? s["y_max"].as<float>() : 100.0f;
+                        s_ct.auto_scale = s["auto_scale"].isNull() ? !s_ct.has_y_max : s["auto_scale"].as<bool>();
+                        series_tracker_idx = UIBinding_RegisterChart(s_ct);
+                    }
 
                     // condition da série
                     if (!s["condition"].isNull()) {
@@ -202,7 +217,7 @@ bool UIWidget_BuildLayout(const JsonDocument& doc) {
                         bind.obj = chart;
                         bind.format = "";
                         bind.series = ser;
-                        bind.chart_index = chart_idx;
+                        bind.chart_index = series_tracker_idx;
                         UIBinding_RegisterWidget(bind);
                     }
                 }

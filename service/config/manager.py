@@ -23,6 +23,12 @@ class ConfigManager:
             elif isinstance(v, str):
                 escaped = v.replace('\\', '\\\\').replace('"', '\\"')
                 lines.append(f'{k} = "{escaped}"')
+            elif isinstance(v, list):
+                items = []
+                for item in v:
+                    escaped = str(item).replace('\\', '\\\\').replace('"', '\\"')
+                    items.append(f'"{escaped}"')
+                lines.append(f'{k} = [{", ".join(items)}]')
         return "\n".join(lines) + "\n"
 
     def ensure_config_exists(self) -> None:
@@ -44,7 +50,12 @@ class ConfigManager:
             with open(self.config_path, "rb") as f:
                 data = tomllib.load(f)
                 config = DaemonConfig.from_dict(data)
-                logger.info("Successfully loaded configuration (device_serial_port=%s, gpu_id=%s, temp_unit=%s)", config.device_serial_port, config.gpu_id, config.temp_unit)
+                logger.info(
+                    "Successfully loaded configuration (device_serial_port=%s, gpu_id=%s, net_interface=%s)",
+                    config.device_serial_port,
+                    config.gpu_id,
+                    config.net_interface,
+                )
                 return config
         except Exception:
             logger.error("Error loading config file %s. Falling back to default configuration.", self.config_path, exc_info=True)
