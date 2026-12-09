@@ -184,24 +184,24 @@ class TestVulkanFrameMonitor(unittest.TestCase):
         try:
             config = DaemonConfig()
             hw_mon = HardwareMonitor(config)
-            self.assertIsInstance(hw_mon.frame, VulkanFrameMonitor)
+            self.assertIsInstance(hw_mon.slots["frame"].provider, VulkanFrameMonitor)
             hw_mon.stop()
         finally:
             del os.environ["MONTRICS_LAYER_PORT"]
 
-    def test_daemon_config_ignores_legacy_keys(self):
+    def test_daemon_config_ignores_unknown_device_keys(self):
         config = DaemonConfig.from_dict({
-            "frame_source": "mangohud",
-            "temp_unit": "F",
-            "mem_unit": "MB",
-            "freq_unit": "GHz",
-            "device_serial_port": "/dev/ttyUSB0",
+            "device": {
+                "temp_unit": "F",
+                "mem_unit": "MB",
+                "freq_unit": "GHz",
+                "serial_port": "/dev/ttyUSB0",
+            },
         })
-        self.assertFalse(hasattr(config, "frame_source"))
-        self.assertFalse(hasattr(config, "temp_unit"))
-        self.assertFalse(hasattr(config, "mem_unit"))
-        self.assertFalse(hasattr(config, "freq_unit"))
-        self.assertEqual(config.device_serial_port, "/dev/ttyUSB0")
+        self.assertFalse(hasattr(config.device, "temp_unit"))
+        self.assertFalse(hasattr(config.device, "mem_unit"))
+        self.assertFalse(hasattr(config.device, "freq_unit"))
+        self.assertEqual(config.device.serial_port, "/dev/ttyUSB0")
 
     def test_concurrent_udp_updates_and_reads_are_thread_safe(self):
         import threading

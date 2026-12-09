@@ -1,13 +1,14 @@
 #include "ui/ui_expression.h"
 #include <ctype.h>
 #include <stdlib.h>
+#include <string.h>
 
 static bool is_ident_start(char c) {
     return isalpha((unsigned char)c) || c == '_';
 }
 
 static bool is_ident_char(char c) {
-    return isalnum((unsigned char)c) || c == '_';
+    return isalnum((unsigned char)c) || c == '_' || c == '.';
 }
 
 static bool parse_linear_ops(const String& rest, float& scale, float& offset, bool require_op) {
@@ -239,10 +240,47 @@ DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition) 
     return expr;
 }
 
-bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc) {
-    if (doc[expr.key].isNull()) return true;
+JsonVariantConst UI_ResolveKey(const JsonDocument& doc, const String& key_path) {
+    const char* p = key_path.c_str();
+    if (!p || *p == '\0') {
+        return JsonVariantConst();
+    }
 
-    JsonVariantConst val = doc[expr.key];
+    const char* dot = strchr(p, '.');
+    if (!dot) {
+        return doc[p];
+    }
+
+    JsonVariantConst current = doc.as<JsonVariantConst>();
+    char segment[64];
+    while (*p != '\0') {
+        dot = strchr(p, '.');
+        size_t seg_len = dot ? (size_t)(dot - p) : strlen(p);
+        if (seg_len == 0 || seg_len >= sizeof(segment)) {
+            return JsonVariantConst();
+        }
+        memcpy(segment, p, seg_len);
+        segment[seg_len] = '\0';
+
+        current = current[segment];
+        if (current.isNull()) {
+            return current;
+        }
+
+        if (!dot) {
+            break;
+        }
+        p = dot + 1;
+        if (*p == '\0') {
+            return JsonVariantConst();
+        }
+    }
+    return current;
+}
+
+bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc) {
+    JsonVariantConst val = UI_ResolveKey(doc, expr.key);
+    if (val.isNull()) return true;
 
     if (val.is<bool>()) {
         bool b = val.as<bool>();
@@ -277,9 +315,9 @@ float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val) {
 }
 
 float UI_EvaluateNumericDoc(const DynamicExpr& expr, const JsonDocument& doc) {
-    float num = doc[expr.key].as<float>();
+    float num = UI_ResolveKey(doc, expr.key).as<float>();
     if (expr.has_second_key) {
-        num += (float)expr.second_sign * doc[expr.second_key].as<float>();
+        num += (float)expr.second_sign * UI_ResolveKey(doc, expr.second_key).as<float>();
     }
     return expr.has_math ? (num * expr.scale + expr.offset) : num;
 }

@@ -162,6 +162,7 @@ class AmdLinuxGpuDeviceFinder(GpuDeviceFinder):
                     ["lspci", "-s", pci_id],
                     stderr=subprocess.DEVNULL,
                     text=True,
+                    timeout=2.0,
                 ).strip()
                 if out:
                     if ":" in out:

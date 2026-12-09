@@ -1,32 +1,12 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from config.manager import ConfigManager
-from config.models import DaemonConfig
+from hardware_monitor.net.core import NetMonitor
 from hardware_monitor.net.linux import LinuxNetProvider
 
 
 def _nic(rx: int, tx: int):
     return SimpleNamespace(bytes_recv=rx, bytes_sent=tx)
-
-
-def test_config_manager_serializes_and_loads_net_interface_list(tmp_path):
-    cfg_path = tmp_path / "config.toml"
-    mgr = ConfigManager(str(cfg_path))
-    cfg = mgr.load()
-    assert cfg.net_interface == []
-    content = cfg_path.read_text(encoding="utf-8")
-    assert "net_interface = []" in content
-
-    cfg.net_interface = ["enp4s0", "wlp5s0"]
-    mgr.save(cfg)
-    reloaded = mgr.load()
-    assert reloaded.net_interface == ["enp4s0", "wlp5s0"]
-
-
-def test_daemon_config_normalizes_single_string_net_interface():
-    cfg = DaemonConfig.from_dict({"net_interface": "enp4s0"})
-    assert cfg.net_interface == ["enp4s0"]
 
 
 def test_net_provider_warns_and_returns_zero_when_unconfigured(caplog):
@@ -38,7 +18,7 @@ def test_net_provider_warns_and_returns_zero_when_unconfigured(caplog):
 
     assert tel.rx_bytes_per_sec == 0
     assert tel.tx_bytes_per_sec == 0
-    assert "net_interface is not configured" in caplog.text
+    assert "interfaces is not configured" in caplog.text
     assert "enp4s0" in caplog.text
 
 
@@ -60,12 +40,12 @@ def test_net_provider_sums_only_configured_interfaces_ignoring_virtual():
 
     with patch("hardware_monitor.net.linux.psutil.net_io_counters", side_effect=[t0, t1]), \
          patch("hardware_monitor.net.linux.time.monotonic", side_effect=[10.0, 12.0]):
-        provider = LinuxNetProvider(["enp4s0", "wlp5s0"])
-        tel = provider.get_telemetry()
+        mon = NetMonitor(["enp4s0", "wlp5s0"])
+        collected = mon.collect()
 
-    # Over 2.0s: rx delta = 307200 -> 153600 B/s; tx delta = 102400 -> 51200 B/s
-    assert tel.rx_bytes_per_sec == 153600
-    assert tel.tx_bytes_per_sec == 51200
+    # Over 2.0s: rx delta = 307200 -> 153600 B/s = 150 KB/s; tx delta = 102400 -> 51200 B/s = 50 KB/s
+    assert collected == {"down": 150, "up": 50}
+    assert mon.zero_payload() == {"down": 0, "up": 0}
 
 
 def test_net_provider_handles_counter_reset_and_missing_interface():

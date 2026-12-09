@@ -32,8 +32,8 @@ class LinuxNetProvider(BaseNetProvider):
         if not self.interfaces:
             available = sorted(iface for iface in counters.keys() if iface != "lo")
             logger.warning(
-                "net_interface is not configured in config.toml. "
-                "Please specify net_interface (available: %s).",
+                "interfaces is not configured for net monitor in config.yml. "
+                "Please specify interfaces (available: %s).",
                 ", ".join(available) if available else "none",
             )
             return
@@ -48,7 +48,7 @@ class LinuxNetProvider(BaseNetProvider):
         if not self._prev_counters:
             available = sorted(iface for iface in counters.keys() if iface != "lo")
             logger.warning(
-                "None of the configured net_interface entries (%s) were found at startup (available: %s).",
+                "None of the configured net interfaces (%s) were found at startup (available: %s).",
                 ", ".join(self.interfaces),
                 ", ".join(available) if available else "none",
             )
@@ -108,7 +108,7 @@ class LinuxNetProvider(BaseNetProvider):
         if not any_present and not self._warned_missing:
             available = sorted(iface for iface in counters.keys() if iface != "lo")
             logger.warning(
-                "Configured net_interface entries (%s) not found (available: %s).",
+                "Configured net interfaces (%s) not found (available: %s).",
                 ", ".join(self.interfaces),
                 ", ".join(available) if available else "none",
             )

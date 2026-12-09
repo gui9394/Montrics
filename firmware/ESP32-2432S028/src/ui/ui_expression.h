@@ -28,6 +28,7 @@ struct DynamicExpr {
 };
 
 DynamicExpr UI_ParseExpression(const char* expr_str, bool default_is_condition);
+JsonVariantConst UI_ResolveKey(const JsonDocument& doc, const String& key_path);
 bool UI_EvaluateBool(const DynamicExpr& expr, const JsonDocument& doc);
 float UI_EvaluateNumeric(const DynamicExpr& expr, const JsonVariantConst& val);
 float UI_EvaluateNumericDoc(const DynamicExpr& expr, const JsonDocument& doc);

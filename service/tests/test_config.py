@@ -1,0 +1,85 @@
+import pytest
+import yaml
+
+from config.manager import CONFIG_PATH, ConfigManager
+from config.models import DaemonConfig, default_monitors
+
+
+def test_default_config_path_is_yml():
+    assert CONFIG_PATH.endswith("config.yml")
+
+
+def test_config_manager_creates_default_yaml_on_first_run(tmp_path):
+    cfg_path = tmp_path / "Montrics" / "config.yml"
+    mgr = ConfigManager(str(cfg_path))
+
+    cfg = mgr.load()
+
+    assert cfg_path.exists()
+    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    assert raw["device"]["baud_rate"] == 460800
+    assert raw["device"]["poll_interval"] == 1000
+    assert raw["hardware"]["poll_interval"] == 500
+    assert raw["hardware"]["stale_timeout"] == 2000
+    assert raw["monitors"] == default_monitors()
+    assert cfg.monitors == default_monitors()
+
+
+def test_config_manager_saves_and_loads_dynamic_monitors(tmp_path):
+    cfg_path = tmp_path / "config.yml"
+    mgr = ConfigManager(str(cfg_path))
+    cfg = DaemonConfig.from_dict(
+        {
+            "device": {"serial_port": "/dev/ttyUSB0", "screen_rotation": "portrait"},
+            "hardware": {"poll_interval": 250, "stale_timeout": 3000},
+            "monitors": {
+                "cpu0": {"type": "cpu", "socket_id": 0},
+                "cpu1": {"type": "cpu", "socket_id": 1},
+                "gpu_dgpu": {"type": "amd_gpu", "gpu_id": "0000:03:00.0"},
+                "wan": {"type": "net", "interfaces": "enp4s0"},
+            },
+        }
+    )
+
+    mgr.save(cfg)
+    reloaded = mgr.load()
+
+    assert reloaded.device.serial_port == "/dev/ttyUSB0"
+    assert reloaded.device.screen_rotation == "portrait"
+    assert reloaded.hardware.poll_interval == 250
+    assert reloaded.hardware.stale_timeout == 3000
+    assert list(reloaded.monitors.keys()) == ["cpu0", "cpu1", "gpu_dgpu", "wan"]
+    assert reloaded.monitors["wan"]["interfaces"] == ["enp4s0"]
+
+
+def test_config_manager_invalid_yaml_falls_back_to_default(tmp_path):
+    cfg_path = tmp_path / "config.yml"
+    cfg_path.write_text("device: [unclosed\n", encoding="utf-8")
+
+    cfg = ConfigManager(str(cfg_path)).load()
+
+    assert cfg.device.baud_rate == 460800
+    assert cfg.monitors == default_monitors()
+
+
+@pytest.mark.parametrize("bad_id", ["gpu.0", "type", "1cpu", "bad-id", ""])
+def test_daemon_config_rejects_invalid_or_reserved_monitor_id(bad_id, tmp_path):
+    cfg_path = tmp_path / "config.yml"
+    cfg_path.write_text(
+        yaml.safe_dump({"monitors": {bad_id: {"type": "cpu"}}}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError):
+        ConfigManager(str(cfg_path)).load()
+
+
+def test_daemon_config_rejects_unknown_monitor_type(tmp_path):
+    cfg_path = tmp_path / "config.yml"
+    cfg_path.write_text(
+        yaml.safe_dump({"monitors": {"disk": {"type": "nvme_temp"}}}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="unsupported type"):
+        ConfigManager(str(cfg_path)).load()

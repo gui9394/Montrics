@@ -18,7 +18,7 @@ except ImportError:
     yaml = None
 
 from config.models import DaemonConfig
-from hardware_monitor import CpuTelemetry, FrameTelemetry, GpuTelemetry, HardwareMonitor, NetworkTelemetry
+from hardware_monitor import HardwareMonitor
 
 try:
     from .image_converter import process_layout_icons
@@ -89,14 +89,14 @@ class SerialDevice:
         self.data_provider = data_provider
         self.config = config
         self.serial_port: Optional[serial.Serial] = None
-        self.baud_rate = getattr(self.config, "device_baud_rate", 460800)
+        self.baud_rate = int(self.config.device.baud_rate)
         self.running = False
-        self.device_poll_interval = float(self.config.device_poll_interval) / 1000.0
+        self.device_poll_interval = float(self.config.device.poll_interval) / 1000.0
         self.lock = threading.Lock()
         self.thread: Optional[threading.Thread] = None
 
     def get_layout_payload(self) -> Dict[str, Any]:
-        layout_path = getattr(self.config, "layout_file", "layouts/default_320x240/layout.yml")
+        layout_path = self.config.device.layout_file or "layouts/default_320x240/layout.yml"
         root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         candidates = [
             layout_path,
@@ -149,44 +149,22 @@ class SerialDevice:
             except Exception:
                 logger.error("Error closing serial port", exc_info=True)
 
-    def _format_telemetry_payload(
-        self, telemetry_tuple: Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry, NetworkTelemetry]
-    ) -> Dict[str, Any]:
-        cpu, gpu, frame, net = telemetry_tuple
-        return {
-            "type": "data",
-            "cpu_use": cpu.cpu_use,
-            "cpu_clock": int(cpu.cpu_clock),
-            "cpu_temp": int(cpu.cpu_temp),
-            "ram_use": round(cpu.ram_bytes / (1024**2)),
-            "ram_swap": round(cpu.ram_swap_bytes / (1024**2)),
-            "gpu_use": gpu.gpu_use,
-            "gpu_clock": int(gpu.gpu_clock),
-            "gpu_temp": int(gpu.gpu_temp),
-            "vram_use": round(gpu.vram_bytes / (1024**2)),
-            "vram_shared": round(gpu.vram_shared_bytes / (1024**2)),
-            "fps_app": frame.fps_app,
-            "fps_app_min": frame.fps_app_min,
-            "ft_app": round(frame.ft_app, 2),
-            "fps_out": frame.fps_out,
-            "fps_out_min": frame.fps_out_min,
-            "ft_out": round(frame.ft_out, 2),
-            "fg_active": frame.fg_active,
-            "net_down": round(net.rx_bytes_per_sec / 1024),
-            "net_up": round(net.tx_bytes_per_sec / 1024),
-        }
+    def _format_telemetry_payload(self, telemetry_map: Dict[str, Any]) -> Dict[str, Any]:
+        payload: Dict[str, Any] = dict(telemetry_map)
+        payload["type"] = "data"
+        return payload
 
     def _connect_to_device(self) -> bool:
         port_path = (
-            self.config.device_serial_port.strip()
-            if self.config.device_serial_port
+            self.config.device.serial_port.strip()
+            if self.config.device.serial_port
             else ""
         )
 
         if not port_path:
             logger.warning(
-                "device_serial_port is not configured in config.toml. "
-                "Please specify device_serial_port to connect to the display device."
+                "device.serial_port is not configured in config.yml. "
+                "Please specify device.serial_port to connect to the display device."
             )
             return False
 
@@ -196,6 +174,7 @@ class SerialDevice:
             ser.port = port_path
             ser.baudrate = self.baud_rate
             ser.timeout = 1
+            ser.write_timeout = 1
             ser.dtr = False
             ser.rts = False
             ser.open()
@@ -251,7 +230,7 @@ class SerialDevice:
         return dev_info
 
     def _send_rotation_config_if_needed(self, dev_info: Dict[str, Any]) -> None:
-        desired_rotation = (getattr(self.config, "screen_rotation", "") or "").strip().lower()
+        desired_rotation = (self.config.device.screen_rotation or "").strip().lower()
         current_rotation = dev_info.get("screen", {}).get("rotation") if isinstance(dev_info.get("screen"), dict) else None
         if desired_rotation and current_rotation != desired_rotation:
             config_payload = {

@@ -37,21 +37,21 @@ widgets:
     h: 72
     points: 30
     series:
-      - value: cpu_temp
+      - value: cpu.temp
         color: "#969797"
         auto_scale: false
         y_min: 0
         y_max: 100
-      - value: cpu_clock
+      - value: cpu.clock
         color: "#FF4D4D"
         auto_scale: false
         y_min: 0
         y_max: 6000
-      - value: ram_use
+      - value: ram.use
         color: "#FFFFFF"
         auto_scale: true
         y_min: 0
-      - value: cpu_use
+      - value: cpu.use
         color: "#ED1C24"
         auto_scale: false
         y_min: 0
@@ -87,7 +87,7 @@ widgets:
 
   - id: ram_use_val
     type: label
-    value: "ram_use / 1024"
+    value: "ram.use / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"
@@ -117,7 +117,7 @@ widgets:
 
   - id: cpu_use_val
     type: label
-    value: cpu_use
+    value: cpu.use
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -146,7 +146,7 @@ widgets:
 
   - id: cpu_clock_val
     type: label
-    value: "cpu_clock / 1000"
+    value: "cpu.clock / 1000"
     format: "%.2f"
     font: roboto_bold_16
     color: "#FFFFFF"
@@ -176,7 +176,7 @@ widgets:
 
   - id: cpu_temp_val
     type: label
-    value: cpu_temp
+    value: cpu.temp
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -205,21 +205,21 @@ widgets:
     h: 72
     points: 30
     series:
-      - value: gpu_temp
+      - value: gpu.temp
         color: "#969797"
         auto_scale: false
         y_min: 0
         y_max: 100
-      - value: gpu_clock
+      - value: gpu.clock
         color: "#FF4D4D"
         auto_scale: false
         y_min: 0
         y_max: 3000
-      - value: "vram_use + vram_shared"
+      - value: "gpu.vram_use + gpu.vram_shared"
         color: "#FFFFFF"
         auto_scale: true
         y_min: 0
-      - value: gpu_use
+      - value: gpu.use
         color: "#ED1C24"
         auto_scale: false
         y_min: 0
@@ -255,7 +255,7 @@ widgets:
 
   - id: vram_use_val
     type: label
-    value: "(vram_use + vram_shared) / 1024"
+    value: "(gpu.vram_use + gpu.vram_shared) / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"
@@ -285,7 +285,7 @@ widgets:
 
   - id: gpu_use_val
     type: label
-    value: gpu_use
+    value: gpu.use
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -314,7 +314,7 @@ widgets:
 
   - id: gpu_clock_val
     type: label
-    value: "gpu_clock / 1000"
+    value: "gpu.clock / 1000"
     format: "%.2f"
     font: roboto_bold_16
     color: "#FFFFFF"
@@ -344,7 +344,7 @@ widgets:
 
   - id: gpu_temp_val
     type: label
-    value: gpu_temp
+    value: gpu.temp
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -375,16 +375,16 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: fps_out
+      - value: frame.fps_out
         color: "#ED1C24"
-      - value: fps_out_min
+      - value: frame.fps_out_min
         color: "#FF4D4D"
-      - value: fps_app
+      - value: frame.fps_app
         color: "#FFFFFF"
-        condition: "fg_active"
-      - value: fps_app_min
+        condition: "frame.fg_active"
+      - value: frame.fps_app_min
         color: "#969797"
-        condition: "fg_active"
+        condition: "frame.fg_active"
 
   - id: fps_title_back
     type: dot
@@ -416,7 +416,7 @@ widgets:
 
   - id: fps_out_val
     type: label
-    value: fps_out
+    value: frame.fps_out
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -445,7 +445,7 @@ widgets:
 
   - id: fps_out_min_val
     type: label
-    value: fps_out_min
+    value: frame.fps_out_min
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
@@ -471,18 +471,18 @@ widgets:
     h: 6
     x: 154
     y: 215
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   - id: fps_app_val
     type: label
-    value: fps_app
+    value: frame.fps_app
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
     x: -38
     y: 209
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   - id: fps_app_unit
     type: label
@@ -492,7 +492,7 @@ widgets:
     align: top_left
     x: 206
     y: 212
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   # Linha 4: FPS Interno / App 1% Low (fps_app_min) exibido quando Frame Generation está ativo
   - id: dot_fps_app_min
@@ -503,18 +503,18 @@ widgets:
     h: 6
     x: 154
     y: 235
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   - id: fps_app_min_val
     type: label
-    value: fps_app_min
+    value: frame.fps_app_min
     font: roboto_bold_16
     color: "#FFFFFF"
     align: top_right
     text_align: right
     x: -38
     y: 229
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   - id: fps_app_min_unit
     type: label
@@ -524,7 +524,7 @@ widgets:
     align: top_left
     x: 206
     y: 232
-    condition: "fg_active"
+    condition: "frame.fg_active"
 
   # =========================================================================
   # 4. BLOCO NET (Y = 254px .. 311px)
@@ -539,9 +539,9 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: net_up
+      - value: net.up
         color: "#FFFFFF"
-      - value: net_down
+      - value: net.down
         color: "#ED1C24"
 
   - id: net_title_back
@@ -574,7 +574,7 @@ widgets:
 
   - id: net_down_val
     type: label
-    value: "net_down / 1024"
+    value: "net.down / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"
@@ -604,7 +604,7 @@ widgets:
 
   - id: net_up_val
     type: label
-    value: "net_up / 1024"
+    value: "net.up / 1024"
     format: "%.1f"
     font: roboto_bold_16
     color: "#FFFFFF"

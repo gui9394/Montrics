@@ -73,6 +73,21 @@ def parse_hex_color(color_str: Optional[str], default: Tuple[int, int, int, int]
     return default
 
 
+def resolve_key(data: Dict[str, Any], key_path: str) -> Any:
+    """Resolve chave direta ou caminho aninhado com notação de ponto (<id>.<prop>)."""
+    if not key_path or not isinstance(data, dict):
+        return None
+    if "." not in key_path:
+        return data.get(key_path)
+
+    cur: Any = data
+    for segment in key_path.split("."):
+        if not segment or not isinstance(cur, dict) or segment not in cur:
+            return None
+        cur = cur[segment]
+    return cur
+
+
 def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
     """
     Avalia expressão condicional de visibilidade igual ao firmware Montrics:
@@ -88,7 +103,7 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
     # Negação: !key
     if s.startswith("!"):
         key = s[1:].strip()
-        val = data.get(key)
+        val = resolve_key(data, key)
         if val is None:
             return True
         if isinstance(val, bool):
@@ -116,7 +131,7 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
             except ValueError:
                 thresh = 0.0
 
-            val = data.get(key)
+            val = resolve_key(data, key)
             if val is None:
                 return True
             try:
@@ -126,7 +141,7 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
                 return False
 
     # Chave simples direta (truthy)
-    val = data.get(s)
+    val = resolve_key(data, s)
     if val is None:
         return True
     if isinstance(val, bool):
@@ -137,13 +152,14 @@ def evaluate_condition(cond_str: Optional[str], data: Dict[str, Any]) -> bool:
         return bool(val)
 
 
+_IDENT_PATH = r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*"
 _TWO_KEY_PAREN_RE = re.compile(
-    r"^\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)(.*)$"
+    rf"^\(\s*({_IDENT_PATH})\s*([+-])\s*({_IDENT_PATH})\s*\)(.*)$"
 )
 _TWO_KEY_RE = re.compile(
-    r"^([A-Za-z_][A-Za-z0-9_]*)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$"
+    rf"^({_IDENT_PATH})\s*([+-])\s*({_IDENT_PATH})(.*)$"
 )
-_LINEAR_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(.*)$")
+_LINEAR_KEY_RE = re.compile(rf"^({_IDENT_PATH})(.*)$")
 _LINEAR_OP_RE = re.compile(r"\s*([*/+-])\s*([+-]?\d+(?:\.\d+)?)")
 
 
@@ -215,11 +231,11 @@ def evaluate_value_expr(expr_str: Optional[str], data: Dict[str, Any]) -> Any:
         return evaluate_condition(s, data)
 
     key, second_key, second_sign, has_math, scale, offset = parse_linear_expr(s)
-    val = data.get(key)
+    val = resolve_key(data, key)
     if val is None or isinstance(val, bool):
         return val
     if second_key is not None:
-        val2 = data.get(second_key)
+        val2 = resolve_key(data, second_key)
         if val2 is None or isinstance(val2, bool):
             return None
         try:
@@ -292,11 +308,19 @@ class LayoutRenderer:
         # Telemetria
         self.data = self._build_default_telemetry()
         if telemetry_data:
-            self.data.update(telemetry_data)
+            self._deep_merge(self.data, telemetry_data)
 
         # Carregador de fontes
         self.font_cache: Dict[str, ImageFont.FreeTypeFont] = {}
         self._load_fonts()
+
+    @staticmethod
+    def _deep_merge(target: Dict[str, Any], updates: Dict[str, Any]) -> None:
+        for k, v in updates.items():
+            if isinstance(v, dict) and isinstance(target.get(k), dict):
+                LayoutRenderer._deep_merge(target[k], v)
+            else:
+                target[k] = v
 
     def _build_default_telemetry(self) -> Dict[str, Any]:
         """Gera dados realistas em unidades canônicas (MHz, MB, °C, KB/s) caso nenhum seja informado."""
@@ -310,25 +334,19 @@ class LayoutRenderer:
 
         return {
             "type": "data",
-            "cpu_use": 45,
-            "cpu_clock": 4200,
-            "cpu_temp": 62,
-            "ram_use": 8602,
-            "ram_swap": 512,
-            "gpu_use": 78,
-            "gpu_clock": 2350,
-            "gpu_temp": 58,
-            "vram_use": 4915,
-            "vram_shared": 1024,
-            "fps_app": fps_app,
-            "fps_app_min": fps_app_min,
-            "ft_app": ft_app,
-            "fps_out": fps_out,
-            "fps_out_min": fps_out_min,
-            "ft_out": ft_out,
-            "fg_active": fg_active,
-            "net_down": 5120,
-            "net_up": 1024,
+            "cpu": {"use": 45, "clock": 4200, "temp": 62},
+            "ram": {"use": 8602, "swap": 512},
+            "gpu": {"use": 78, "clock": 2350, "temp": 58, "vram_use": 4915, "vram_shared": 1024},
+            "frame": {
+                "fps_app": fps_app,
+                "fps_app_min": fps_app_min,
+                "ft_app": ft_app,
+                "fps_out": fps_out,
+                "fps_out_min": fps_out_min,
+                "ft_out": ft_out,
+                "fg_active": fg_active,
+            },
+            "net": {"down": 5120, "up": 1024},
         }
 
     def _find_font_file(self, src: str) -> Optional[str]:
@@ -592,7 +610,7 @@ class LayoutRenderer:
 
         # Se houver vínculo de valor booleano, reduz opacidade se inativo (LV_OPA_20 = 20%)
         if "value" in w_cfg:
-            val = self.data.get(w_cfg["value"])
+            val = resolve_key(self.data, w_cfg["value"])
             is_active = bool(val)
             if not is_active:
                 a = int(a * 0.20)
@@ -650,7 +668,7 @@ class LayoutRenderer:
     def _generate_series_curve(self, key: str, base_val: float, points_cnt: int) -> List[float]:
         """Gera histórico realista de pontos para gráficos quando apenas valor instantâneo está disponível."""
         # Se os dados contiverem uma lista direta de histórico, utiliza-a
-        data_entry = self.data.get(key)
+        data_entry = resolve_key(self.data, key)
         if isinstance(data_entry, list) and len(data_entry) > 0:
             if len(data_entry) >= points_cnt:
                 return [float(v) for v in data_entry[-points_cnt:]]
@@ -672,7 +690,7 @@ class LayoutRenderer:
             wave = math.sin(t * freq1 + phase) * amp + math.cos(t * freq2) * (amp * 0.5)
             noise = (random.random() - 0.5) * (amp * 0.3)
             val = base_val + wave + noise
-            if key in ("cpu_use", "gpu_use") or "percent" in key:
+            if key in ("cpu_use", "gpu_use", "cpu.use", "gpu.use") or key.endswith(".use") or "percent" in key:
                 val = max(0.0, min(100.0, val))
             elif val < 0:
                 val = 0.0
@@ -746,10 +764,10 @@ class LayoutRenderer:
                 continue
 
             key, second_key, second_sign, has_math, scale, offset = parse_linear_expr(val_expr)
-            raw_val = self.data.get(key, 0)
+            raw_val = resolve_key(self.data, key)
             if isinstance(raw_val, list) and raw_val:
-                if second_key is not None and isinstance(self.data.get(second_key), list):
-                    raw_val2 = self.data[second_key]
+                raw_val2 = resolve_key(self.data, second_key) if second_key is not None else None
+                if second_key is not None and isinstance(raw_val2, list):
                     seq1 = raw_val[-pts_cnt:] if len(raw_val) >= pts_cnt else ([raw_val[0]] * (pts_cnt - len(raw_val)) + raw_val)
                     seq2 = raw_val2[-pts_cnt:] if len(raw_val2) >= pts_cnt else ([raw_val2[0]] * (pts_cnt - len(raw_val2)) + raw_val2)
                     curve_points = [
@@ -1010,7 +1028,7 @@ def main():
                 telemetry = yaml.safe_load(f)
 
     if args.fg_active is not None:
-        telemetry["fg_active"] = args.fg_active
+        telemetry.setdefault("frame", {})["fg_active"] = args.fg_active
 
     # 3. Renderiza o layout
     renderer = LayoutRenderer(args.layout, telemetry_data=telemetry, random_seed=args.seed)
@@ -1038,7 +1056,7 @@ def main():
     print(f"✓ Prévia gerada com sucesso: {os.path.abspath(out_path)}")
     print(f"  • Resolução da tela: {renderer.width}x{renderer.height} px")
     print(f"  • Resolução da imagem: {final_img.width}x{final_img.height} px (escala: {args.scale}x)")
-    print(f"  • Frame Generation (fg_active): {renderer.data.get('fg_active')}")
+    print(f"  • Frame Generation (frame.fg_active): {resolve_key(renderer.data, 'frame.fg_active')}")
     print(f"  • Moldura física: {'Ativada' if args.device else 'Desativada'}")
 
 

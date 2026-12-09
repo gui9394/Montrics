@@ -1,91 +1,153 @@
 import logging
-import threading
-import time
-from typing import Optional, Tuple
+import os
+from typing import Any, Callable, Dict, Optional
 
-from config.models import DaemonConfig
+from config.models import DaemonConfig, HardwareConfig
 
-from .cpu.core import CpuMonitor, CpuTelemetry
-from .frame.core import FrameMonitor, FrameTelemetry
-from .frame.vulkan_layer import VulkanFrameMonitor
-from .gpu.core import GpuMonitor, GpuTelemetry
-from .net.core import NetMonitor, NetworkTelemetry
+from .cpu.core import CpuMonitor
+from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameMonitor
+from .gpu.core import GpuMonitor
+from .memory.core import MemoryMonitor
+from .net.core import NetMonitor
+from .slots import ListenerSlot, MonitorSlot, PollingSlot
 
 logger = logging.getLogger("hardware_monitor")
+
+SlotBuilder = Callable[[str, Dict[str, Any], HardwareConfig], MonitorSlot]
+
+
+def build_default_registry() -> Dict[str, SlotBuilder]:
+    """Cria o registro padrão de tipos de monitores suportados."""
+
+    def _build_cpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+        socket_id = int(cfg.get("socket_id", 0))
+        return PollingSlot(
+            monitor_id=monitor_id,
+            provider=CpuMonitor(socket_id=socket_id),
+            poll_interval=float(hw.poll_interval) / 1000.0,
+            stale_timeout=float(hw.stale_timeout) / 1000.0,
+        )
+
+    def _build_memory(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+        return PollingSlot(
+            monitor_id=monitor_id,
+            provider=MemoryMonitor(),
+            poll_interval=float(hw.poll_interval) / 1000.0,
+            stale_timeout=float(hw.stale_timeout) / 1000.0,
+        )
+
+    def _build_amd_gpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+        gpu_id = str(cfg.get("gpu_id", "") or "")
+        return PollingSlot(
+            monitor_id=monitor_id,
+            provider=GpuMonitor(gpu_id=gpu_id),
+            poll_interval=float(hw.poll_interval) / 1000.0,
+            stale_timeout=float(hw.stale_timeout) / 1000.0,
+        )
+
+    def _build_net(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+        interfaces = cfg.get("interfaces", [])
+        return PollingSlot(
+            monitor_id=monitor_id,
+            provider=NetMonitor(interfaces=interfaces),
+            poll_interval=float(hw.poll_interval) / 1000.0,
+            stale_timeout=float(hw.stale_timeout) / 1000.0,
+        )
+
+    def _build_vulkan_frame(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+        port = cfg.get("port")
+        if port == DEFAULT_VULKAN_PORT and os.environ.get("MONTRICS_LAYER_PORT"):
+            port = None
+        return ListenerSlot(
+            monitor_id=monitor_id,
+            provider=VulkanFrameMonitor(port=port, auto_start=False),
+        )
+
+    return {
+        "cpu": _build_cpu,
+        "memory": _build_memory,
+        "amd_gpu": _build_amd_gpu,
+        "net": _build_net,
+        "vulkan_frame": _build_vulkan_frame,
+    }
+
+
+class MonitorRegistry:
+    """Resolve declarações de monitores de config.yml em MonitorSlots isolados."""
+
+    def __init__(self, builders: Optional[Dict[str, SlotBuilder]] = None):
+        self._builders: Dict[str, SlotBuilder] = (
+            dict(builders) if builders is not None else build_default_registry()
+        )
+
+    def register(self, monitor_type: str, builder: SlotBuilder) -> None:
+        self._builders[monitor_type] = builder
+
+    def create_slot(
+        self, monitor_id: str, cfg: Dict[str, Any], hardware_cfg: HardwareConfig
+    ) -> MonitorSlot:
+        mon_type = cfg.get("type")
+        if mon_type not in self._builders:
+            raise ValueError(f"Unsupported monitor type '{mon_type}' for monitor '{monitor_id}'")
+        return self._builders[mon_type](monitor_id, cfg, hardware_cfg)
 
 
 class HardwareMonitor:
     """
-    Composite provider that aggregates raw data from CPU, GPU, Frame, and Network providers
-    in a dedicated background polling thread.
+    Composite provider that instantiates isolated MonitorSlots from DaemonConfig
+    and aggregates each monitor's nested dictionary contribution by monitor id.
     """
 
     def __init__(
         self,
         config: DaemonConfig,
-        frame_monitor: Optional[FrameMonitor] = None,
-        net_monitor: Optional[NetMonitor] = None,
+        registry: Optional[MonitorRegistry] = None,
+        slots: Optional[Dict[str, MonitorSlot]] = None,
     ):
         self.config = config
-        self.cpu = CpuMonitor()
-        self.gpu = GpuMonitor(config)
-        self.frame = frame_monitor or VulkanFrameMonitor()
-        self.net = net_monitor or NetMonitor(config)
-        logger.info("Initialized HardwareMonitor with %s", self.frame.__class__.__name__)
-
-        self.poll_interval = float(self.config.hardware_poll_interval) / 1000.0
-
-        self._latest_telemetry: Optional[
-            Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry, NetworkTelemetry]
-        ] = None
-        self._lock = threading.Lock()
+        self.registry = registry or MonitorRegistry()
+        self.slots: Dict[str, MonitorSlot] = (
+            dict(slots) if slots is not None else self._build_slots()
+        )
         self._running = False
-        self._thread: Optional[threading.Thread] = None
-        logger.info("Initialized HardwareMonitor composite provider (hardware_poll_interval=%.2fs).", self.poll_interval)
-
-    def start(self):
-        if not self._running:
-            self._running = True
-            self._thread = threading.Thread(
-                target=self._poll_loop, name="HardwareMonitorThread", daemon=True
-            )
-            self._thread.start()
-            logger.info("HardwareMonitor polling thread started.")
-
-    def stop(self):
-        logger.info("Stopping HardwareMonitor polling thread...")
-        self._running = False
-        if self._thread:
-            self._thread.join(timeout=2.0)
-        if hasattr(self.frame, "stop"):
-            self.frame.stop()
-
-    def _fetch_telemetry(self) -> Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry, NetworkTelemetry]:
-        return (
-            self.cpu.get_telemetry(),
-            self.gpu.get_telemetry(),
-            self.frame.get_telemetry(),
-            self.net.get_telemetry(),
+        logger.info(
+            "Initialized HardwareMonitor with monitors=%s (poll_interval=%dms, stale_timeout=%dms)",
+            list(self.slots.keys()),
+            self.config.hardware.poll_interval,
+            self.config.hardware.stale_timeout,
         )
 
-    def _poll_loop(self):
-        logger.info("Entering HardwareMonitor polling loop.")
-        while self._running:
-            try:
-                data = self._fetch_telemetry()
-                with self._lock:
-                    self._latest_telemetry = data
-            except Exception:
-                logger.error(
-                    "Error collecting telemetry in HardwareMonitor poll loop",
-                    exc_info=True,
+    def _build_slots(self) -> Dict[str, MonitorSlot]:
+        created: Dict[str, MonitorSlot] = {}
+        try:
+            for monitor_id, mon_cfg in self.config.monitors.items():
+                created[monitor_id] = self.registry.create_slot(
+                    monitor_id, mon_cfg, self.config.hardware
                 )
+        except Exception:
+            for slot in created.values():
+                slot.stop()
+            raise
+        return created
 
-            time.sleep(self.poll_interval)
-        logger.info("Exited HardwareMonitor polling loop.")
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        for slot in self.slots.values():
+            slot.start()
+        logger.info("All HardwareMonitor slots started.")
 
-    def get_telemetry(
-        self,
-    ) -> Optional[Tuple[CpuTelemetry, GpuTelemetry, FrameTelemetry, NetworkTelemetry]]:
-        with self._lock:
-            return self._latest_telemetry
+    def stop(self) -> None:
+        logger.info("Stopping HardwareMonitor slots...")
+        self._running = False
+        for slot in self.slots.values():
+            slot.request_stop()
+        for slot in self.slots.values():
+            slot.join(timeout=2.0)
+
+    def get_telemetry(self) -> Dict[str, Dict[str, Any]]:
+        return {
+            monitor_id: slot.get_telemetry()
+            for monitor_id, slot in self.slots.items()
+        }

@@ -21,7 +21,7 @@ class VulkanFrameMonitor(FrameMonitor):
     via constructor or the MONTRICS_LAYER_PORT environment variable.
     """
 
-    def __init__(self, port: Optional[int] = None):
+    def __init__(self, port: Optional[int] = None, auto_start: bool = True):
         self.fps_app = 0
         self.fps_app_min = 0
         self.ft_app = 0.0
@@ -34,15 +34,22 @@ class VulkanFrameMonitor(FrameMonitor):
         self.last_update = time.time()
         self._lock = threading.Lock()
         if port is not None:
-            self.port = port
+            self.port = int(port)
         else:
             env_p = os.environ.get("MONTRICS_LAYER_PORT")
             self.port = int(env_p) if env_p and env_p.isdigit() else DEFAULT_VULKAN_PORT
 
-        self._running = True
+        self._running = False
         self.sock = None
-        self._bind_socket()
+        self.thread: Optional[threading.Thread] = None
+        if auto_start:
+            self.start()
 
+    def start(self):
+        if self._running and self.thread and self.thread.is_alive():
+            return
+        self._running = True
+        self._bind_socket()
         self.thread = threading.Thread(
             target=self._listen_loop, name="VulkanUdpListenerThread", daemon=True
         )
@@ -58,6 +65,7 @@ class VulkanFrameMonitor(FrameMonitor):
                 self.sock.close()
             except Exception:
                 pass
+            self.sock = None
         if self.thread and self.thread.is_alive():
             self.thread.join(timeout=1.5)
 
@@ -176,3 +184,26 @@ class VulkanFrameMonitor(FrameMonitor):
                 ft_out=self.ft_out,
                 fg_active=self.fg_active,
             )
+
+    def collect(self) -> dict[str, Any]:
+        tel = self.get_telemetry()
+        return {
+            "fps_app": tel.fps_app,
+            "fps_app_min": tel.fps_app_min,
+            "ft_app": round(tel.ft_app, 2),
+            "fps_out": tel.fps_out,
+            "fps_out_min": tel.fps_out_min,
+            "ft_out": round(tel.ft_out, 2),
+            "fg_active": tel.fg_active,
+        }
+
+    def zero_payload(self) -> dict[str, Any]:
+        return {
+            "fps_app": 0,
+            "fps_app_min": 0,
+            "ft_app": 0.0,
+            "fps_out": 0,
+            "fps_out_min": 0,
+            "ft_out": 0.0,
+            "fg_active": False,
+        }

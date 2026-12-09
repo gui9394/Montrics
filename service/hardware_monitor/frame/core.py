@@ -1,5 +1,7 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass
+
+from ..base import TelemetryProvider
 
 
 @dataclass
@@ -25,7 +27,7 @@ class FrameTelemetry:
     fg_active: bool = False
 
 
-class FrameMonitor(ABC):
+class FrameMonitor(TelemetryProvider):
     @abstractmethod
     def get_telemetry(self) -> FrameTelemetry:
         pass

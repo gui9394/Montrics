@@ -2,9 +2,9 @@ import logging
 import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
-from config.models import DaemonConfig
+from ..base import TelemetryProvider
 
 logger = logging.getLogger("hardware_monitor.gpu")
 
@@ -52,14 +52,15 @@ class GpuDeviceFinder(ABC):
         pass
 
 
-class GpuMonitor:
+class GpuMonitor(TelemetryProvider):
     """
-    Manager class that aggregates GPU finders per OS, handles gpu_id configuration validation,
-    and delegates telemetry collection to the selected GpuDevice.
+    Manager class that aggregates GPU finders per OS, handles gpu_id validation,
+    delegates telemetry collection to the selected GpuDevice, and emits canonical
+    payload keys (`use`, `clock`, `temp`, `vram_use`, `vram_shared`).
     """
 
-    def __init__(self, daemon_config: DaemonConfig):
-        self._gpu_id = daemon_config.gpu_id
+    def __init__(self, gpu_id: str = ""):
+        self._gpu_id = gpu_id
         self._selected_gpu: Optional[GpuDevice] = None
         self._initialize_gpu()
 
@@ -68,8 +69,7 @@ class GpuMonitor:
             from .linux_amd import AmdLinuxGpuDeviceFinder
 
             return [AmdLinuxGpuDeviceFinder()]
-        else:
-            return []
+        return []
 
     def _initialize_gpu(self):
         finders = self._get_finders_for_os()
@@ -101,18 +101,16 @@ class GpuMonitor:
                 err_msg = (
                     f"Multiple GPUs detected ({len(all_gpus)}), but no gpu_id was specified in config.\n"
                     f"Available GPUs:\n{gpu_list_str}\n"
-                    "Please specify gpu_id (PCI Bus ID) in your config.toml."
+                    "Please specify gpu_id (PCI Bus ID) in your config.yml."
                 )
                 logger.error(err_msg)
                 raise ValueError(err_msg)
-            else:
-                self._selected_gpu = all_gpus[0]
+            self._selected_gpu = all_gpus[0]
         else:
-            target_gpu = None
-            for gpu in all_gpus:
-                if gpu.gpu_id.lower() == gpu_id_str:
-                    target_gpu = gpu
-                    break
+            target_gpu = next(
+                (gpu for gpu in all_gpus if gpu.gpu_id.lower() == gpu_id_str),
+                None,
+            )
 
             if not target_gpu:
                 gpu_list_str = "\n".join(
@@ -138,3 +136,22 @@ class GpuMonitor:
         if self._selected_gpu:
             return self._selected_gpu.get_telemetry()
         return GpuTelemetry()
+
+    def collect(self) -> Dict[str, Any]:
+        tel = self.get_telemetry()
+        return {
+            "use": tel.gpu_use,
+            "clock": int(tel.gpu_clock),
+            "temp": int(tel.gpu_temp),
+            "vram_use": round(tel.vram_bytes / (1024**2)),
+            "vram_shared": round(tel.vram_shared_bytes / (1024**2)),
+        }
+
+    def zero_payload(self) -> Dict[str, Any]:
+        return {
+            "use": 0,
+            "clock": 0,
+            "temp": 0,
+            "vram_use": 0,
+            "vram_shared": 0,
+        }

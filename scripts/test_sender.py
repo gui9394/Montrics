@@ -138,28 +138,35 @@ def generate_telemetry_data():
 
     return {
         "type": "data",
-        "cpu_use": random.randint(40, 85),
-        "cpu_clock": c_clk,
-        "cpu_temp": random.randint(55, 75),
-        "ram_use": random.randint(6656, 12288),
-        "ram_swap": random.randint(128, 1024),
-        
-        "gpu_use": random.randint(50, 99),
-        "gpu_clock": g_clk,
-        "gpu_temp": random.randint(45, 68),
-        "vram_use": random.randint(4096, 6963),
-        "vram_shared": random.randint(512, 1280),
-        
-        "fps_app": fps_app,
-        "fps_app_min": fps_app_min,
-        "ft_app": ft_app,
-
-        "fps_out": fps_out,
-        "fps_out_min": fps_out_min,
-        "ft_out": ft_out,
-        "fg_active": fg_active,
-        "net_down": random.randint(1024, 15360),
-        "net_up": random.randint(256, 4096),
+        "cpu": {
+            "use": random.randint(40, 85),
+            "clock": c_clk,
+            "temp": random.randint(55, 75),
+        },
+        "ram": {
+            "use": random.randint(6656, 12288),
+            "swap": random.randint(128, 1024),
+        },
+        "gpu": {
+            "use": random.randint(50, 99),
+            "clock": g_clk,
+            "temp": random.randint(45, 68),
+            "vram_use": random.randint(4096, 6963),
+            "vram_shared": random.randint(512, 1280),
+        },
+        "frame": {
+            "fps_app": fps_app,
+            "fps_app_min": fps_app_min,
+            "ft_app": ft_app,
+            "fps_out": fps_out,
+            "fps_out_min": fps_out_min,
+            "ft_out": ft_out,
+            "fg_active": fg_active,
+        },
+        "net": {
+            "down": random.randint(1024, 15360),
+            "up": random.randint(256, 4096),
+        },
     }
 
 

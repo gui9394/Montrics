@@ -38,12 +38,12 @@ widgets:
     h: 40
     points: 30
     series:
-      - value: cpu_temp
+      - value: cpu.temp
         color: "#B0BEC5"
         auto_scale: false
         y_min: 0
         y_max: 100
-      - value: cpu_use
+      - value: cpu.use
         color: "#ED1C24"
         auto_scale: false
         y_min: 0
@@ -61,7 +61,7 @@ widgets:
 
   - id: cpu_use_val
     type: label
-    value: cpu_use
+    value: cpu.use
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right
@@ -90,7 +90,7 @@ widgets:
 
   - id: cpu_temp_val
     type: label
-    value: cpu_temp
+    value: cpu.temp
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right
@@ -126,12 +126,12 @@ widgets:
     h: 40
     points: 30
     series:
-      - value: gpu_temp
+      - value: gpu.temp
         color: "#B0BEC5"
         auto_scale: false
         y_min: 0
         y_max: 100
-      - value: gpu_use
+      - value: gpu.use
         color: "#ED1C24"
         auto_scale: false
         y_min: 0
@@ -149,7 +149,7 @@ widgets:
 
   - id: gpu_use_val
     type: label
-    value: gpu_use
+    value: gpu.use
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right
@@ -178,7 +178,7 @@ widgets:
 
   - id: gpu_temp_val
     type: label
-    value: gpu_temp
+    value: gpu.temp
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right
@@ -224,9 +224,9 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: ram_swap
+      - value: ram.swap
         color: "#B0BEC5"
-      - value: ram_use
+      - value: ram.use
         color: "#ED1C24"
 
   # RAM Col A: Uso (Now)
@@ -241,7 +241,7 @@ widgets:
 
   - id: ram_use_val
     type: label
-    value: "ram_use / 1024"
+    value: "ram.use / 1024"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -271,7 +271,7 @@ widgets:
 
   - id: ram_swap_val
     type: label
-    value: "ram_swap / 1024"
+    value: "ram.swap / 1024"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -318,9 +318,9 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: vram_shared
+      - value: gpu.vram_shared
         color: "#B0BEC5"
-      - value: vram_use
+      - value: gpu.vram_use
         color: "#ED1C24"
 
   # VRAM Col A: Dedicada (Now)
@@ -335,7 +335,7 @@ widgets:
 
   - id: vram_use_val
     type: label
-    value: "vram_use / 1024"
+    value: "gpu.vram_use / 1024"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -365,7 +365,7 @@ widgets:
 
   - id: vram_shared_val
     type: label
-    value: "vram_shared / 1024"
+    value: "gpu.vram_shared / 1024"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -412,9 +412,9 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: net_up
+      - value: net.up
         color: "#B0BEC5"
-      - value: net_down
+      - value: net.down
         color: "#ED1C24"
 
   # NET Col A: Download (Mbps via net_down * 0.008192, espaço até 999.9)
@@ -429,7 +429,7 @@ widgets:
 
   - id: net_down_val
     type: label
-    value: "net_down * 0.008192"
+    value: "net.down * 0.008192"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -459,7 +459,7 @@ widgets:
 
   - id: net_up_val
     type: label
-    value: "net_up * 0.008192"
+    value: "net.up * 0.008192"
     format: "%.1f"
     font: roboto_bold_14
     color: "#FFFFFF"
@@ -498,9 +498,9 @@ widgets:
     auto_scale: true
     y_min: 0
     series:
-      - value: fps_out_min
+      - value: frame.fps_out_min
         color: "#B0BEC5"
-      - value: fps_out
+      - value: frame.fps_out
         color: "#ED1C24"
 
   # FPS Col A: Atual (Now)
@@ -515,7 +515,7 @@ widgets:
 
   - id: fps_out_val
     type: label
-    value: fps_out
+    value: frame.fps_out
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right
@@ -544,7 +544,7 @@ widgets:
 
   - id: fps_out_min_val
     type: label
-    value: fps_out_min
+    value: frame.fps_out_min
     font: roboto_bold_14
     color: "#FFFFFF"
     align: top_right

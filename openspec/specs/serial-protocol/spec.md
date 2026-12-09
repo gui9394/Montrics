@@ -25,11 +25,15 @@ O serviço SHALL conectar na taxa configurada (`device_baud_rate`, padrão `4608
 - **THEN** o host aborta a inicialização da sessão, fecha a porta serial e tenta novamente no ciclo seguinte sem enviar `layout_config`
 
 ### Requirement: Porta serial fixa via configuração
-O serviço SHALL exigir que `device_serial_port` esteja informado em `config.toml` e conectar exclusivamente à porta configurada, sem realizar varredura ou auto-descoberta de outras portas seriais do sistema.
+O serviço SHALL exigir que `device.serial_port` esteja informado em `~/.config/Montrics/config.yml`, conectar exclusivamente à porta configurada sem varredura automática de outras portas e configurar `write_timeout` ao abrir a porta serial para evitar bloqueios indefinidos de escrita.
 
 #### Scenario: Porta configurada vazia
-- **WHEN** `device_serial_port` está vazio na configuração
-- **THEN** o serviço registra aviso orientando o preenchimento de `device_serial_port` e não tenta abrir ou sondar outras portas seriais
+- **WHEN** `device.serial_port` está vazio em `config.yml`
+- **THEN** o serviço registra aviso orientando o preenchimento de `device.serial_port` e não tenta abrir ou sondar outras portas seriais
+
+#### Scenario: Escrita serial com write_timeout configurado
+- **WHEN** o `SerialDevice` abre a conexão serial com o ESP32
+- **THEN** a porta é configurada tanto com `timeout` de leitura quanto com `write_timeout` finito para interromper escritas travadas e acionar reconexão limpa
 
 ### Requirement: Validação de limite de tamanho do payload de layout
 Antes de transmitir `layout_config` pela serial, o serviço SHALL verificar se o frame serializado cabe no buffer máximo suportado pelo firmware (`49152` bytes de payload).
@@ -57,12 +61,12 @@ Quando o carregamento de fontes, ícones ou widgets de `layout_config` falhar po
 - **THEN** o firmware aborta a carga parcial ou sinaliza `status: "error"` e `message` no `layout_ack` enviado ao host
 
 ### Requirement: Payload canônico em unidades base inteiras no pacote data
-Ao construir o pacote `data`, o serviço SHALL emitir exclusivamente inteiros em unidades base canônicas para frequências (`cpu_clock`, `gpu_clock` em `MHz`), memória (`ram_use`, `ram_swap`, `vram_use` dedicada e `vram_shared` GTT em `MB`, arredondado via `1024^2`), temperaturas (`cpu_temp`, `gpu_temp` em `°C`) e rede (`net_down`, `net_up` em `KB/s`, arredondado via `1024`).
+Ao construir o pacote `data`, o `SerialDevice` SHALL atuar de forma agnóstica às chaves configuradas, preservando `"type": "data"` no nível raiz e empacotando os sub-objetos aninhados contribuídos por cada monitor com valores canônicos inteiros em `MHz`, `MB`, `°C` e `KB/s`.
 
 #### Scenario: Serialização de telemetria bruta para payload canônico
-- **WHEN** o daemon formata o pacote `data` com `cpu_clock = 4250`, `ram_bytes = 8 * 1024**3`, `cpu_temp = 62`, `gpu_clock = 2350`, `vram_bytes = 4 * 1024**3`, `gpu_temp = 58`, `rx_bytes_per_sec = 5242880` e `tx_bytes_per_sec = 1048576`
-- **THEN** o payload contém inteiros `"cpu_clock": 4250`, `"ram_use": 8192`, `"cpu_temp": 62`, `"gpu_clock": 2350`, `"vram_use": 4096`, `"gpu_temp": 58`, `"net_down": 5120` e `"net_up": 1024`
+- **WHEN** o daemon coleta `cpu` (`clock = 4250`, `temp = 62`), `gpu` (`clock = 2350`, `vram_use = 4096`, `temp = 58`) e `net` (`down = 5120`, `up = 1024`)
+- **THEN** o pacote `data` contém `"cpu": {"use": ..., "clock": 4250, "temp": 62}`, `"gpu": {"use": ..., "clock": 2350, "temp": 58, "vram_use": 4096, "vram_shared": ...}` e `"net": {"down": 5120, "up": 1024}`
 
 #### Scenario: Serialização de RAM, Swap, VRAM dedicada e VRAM compartilhada
-- **WHEN** o daemon serializa telemetria com `ram_bytes = 8589934592`, `ram_swap_bytes = 536870912`, `vram_bytes = 4294967296` e `vram_shared_bytes = 1073741824`
-- **THEN** o pacote `data` contém `"ram_use": 8192`, `"ram_swap": 512`, `"vram_use": 4096` e `"vram_shared": 1024`
+- **WHEN** o daemon serializa memória com `ram_bytes = 8589934592`, `ram_swap_bytes = 536870912`, `vram_bytes = 4294967296` e `vram_shared_bytes = 1073741824`
+- **THEN** o pacote `data` contém `"ram": {"use": 8192, "swap": 512}` e `"gpu": {..., "vram_use": 4096, "vram_shared": 1024}`

@@ -143,7 +143,7 @@ int UIBinding_RegisterChart(const ChartScaleTracker& tracker) {
 void UIBinding_ApplyData(const JsonDocument& doc) {
     // 1. Atualiza visibilidade com base em condition
     for (auto& vb : g_visibility_bindings) {
-        if (doc[vb.condition.key].isNull()) continue;
+        if (UI_ResolveKey(doc, vb.condition.key).isNull()) continue;
 
         bool is_visible = UI_EvaluateBool(vb.condition, doc);
         bool should_hide = !is_visible;
@@ -164,10 +164,9 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
 
     // 2. Atualiza valores dos widgets com base em value
     for (auto& bind : g_bindings) {
-        if (doc[bind.expr.key].isNull()) continue;
-        if (bind.expr.has_second_key && doc[bind.expr.second_key].isNull()) continue;
-
-        JsonVariantConst val = doc[bind.expr.key];
+        JsonVariantConst val = UI_ResolveKey(doc, bind.expr.key);
+        if (val.isNull()) continue;
+        if (bind.expr.has_second_key && UI_ResolveKey(doc, bind.expr.second_key).isNull()) continue;
 
         if (bind.type == WIDGET_LABEL) {
             char text_buffer[64];
