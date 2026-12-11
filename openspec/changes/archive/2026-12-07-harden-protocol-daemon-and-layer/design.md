@@ -2,7 +2,7 @@
 
 ## Context
 
-Veja `proposal.md` para motivação e escopo. O serviço Python executa duas threads (`HardwareMonitorThread` e `SerialDeviceThread`) além da thread do monitor de frames (`VulkanUdpListenerThread` ou `MangoHudListenerThread`). O firmware ESP32 usa `RX_BUFFER_SIZE = 49152` em `frame_codec.cpp`, e a Vulkan Layer em C roda no thread de apresentação (`vkQueuePresentKHR`) dos jogos.
+Veja `proposal.md` para motivação e escopo. O serviço Python executa duas threads (`HardwareMonitorThread` e `SerialDeviceThread`) além da thread do monitor de frames (`VulkanListenerThread` ou `MangoHudListenerThread`). O firmware ESP32 usa `RX_BUFFER_SIZE = 49152` em `frame_codec.cpp`, e a Vulkan Layer em C roda no thread de apresentação (`vkQueuePresentKHR`) dos jogos.
 
 ## Goals / Non-Goals
 

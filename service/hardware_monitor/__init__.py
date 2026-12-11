@@ -5,7 +5,7 @@ from .gpu.core import GpuMonitor, GpuTelemetry
 from .hardware_monitor import HardwareMonitor, MonitorRegistry
 from .memory.core import MemoryMonitor, MemoryTelemetry
 from .net.core import NetMonitor, NetworkTelemetry
-from .slots import ListenerSlot, MonitorSlot, PollingSlot
+from .slots import ComponentMonitor, ComponentPolicy
 
 __all__ = [
     "TelemetryProvider",
@@ -19,9 +19,8 @@ __all__ = [
     "FrameTelemetry",
     "NetMonitor",
     "NetworkTelemetry",
-    "MonitorSlot",
-    "PollingSlot",
-    "ListenerSlot",
+    "ComponentMonitor",
+    "ComponentPolicy",
     "MonitorRegistry",
     "HardwareMonitor",
 ]

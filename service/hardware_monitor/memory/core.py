@@ -56,7 +56,7 @@ class MemoryMonitor(TelemetryProvider):
             return self._delegate.get_telemetry()
         return MemoryTelemetry()
 
-    def collect(self) -> Dict[str, Any]:
+    def acquire(self) -> Optional[Dict[str, Any]]:
         tel = self.get_telemetry()
         return {
             "use": round(tel.ram_bytes / (1024**2)),

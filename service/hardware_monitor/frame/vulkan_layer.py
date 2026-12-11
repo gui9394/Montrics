@@ -3,8 +3,6 @@ import logging
 import os
 import re
 import socket
-import threading
-import time
 from typing import Any, Optional
 
 from .core import FrameMonitor, FrameTelemetry
@@ -16,68 +14,51 @@ DEFAULT_VULKAN_PORT = 9881
 
 class VulkanFrameMonitor(FrameMonitor):
     """
-    Provider that listens on a fixed UDP socket port (9881) for incoming
-    telemetry from the Vulkan Implicit Layer. The port can also be customized
-    via constructor or the MONTRICS_LAYER_PORT environment variable.
+    Provider síncrono que escuta um socket UDP em 127.0.0.1 (porta padrão 9881)
+    por telemetria enviada pela Vulkan Implicit Layer. A porta pode ser
+    customizada via construtor ou pela variável de ambiente MONTRICS_LAYER_PORT.
+
+    Não cria threads, locks nem timers internos: `open()` vincula o socket,
+    `receive_telemetry()` faz uma leitura com timeout de 0.5s e `close()`
+    libera o socket.
     """
 
-    def __init__(self, port: Optional[int] = None, auto_start: bool = True):
-        self.fps_app = 0
-        self.fps_app_min = 0
-        self.ft_app = 0.0
-
-        self.fps_out = 0
-        self.fps_out_min = 0
-        self.ft_out = 0.0
-        self.fg_active = False
-
-        self.last_update = time.time()
-        self._lock = threading.Lock()
+    def __init__(self, port: Optional[int] = None):
         if port is not None:
             self.port = int(port)
         else:
             env_p = os.environ.get("MONTRICS_LAYER_PORT")
             self.port = int(env_p) if env_p and env_p.isdigit() else DEFAULT_VULKAN_PORT
 
-        self._running = False
-        self.sock = None
-        self.thread: Optional[threading.Thread] = None
-        if auto_start:
-            self.start()
+        self.sock: Optional[socket.socket] = None
 
-    def start(self):
-        if self._running and self.thread and self.thread.is_alive():
-            return
-        self._running = True
-        self._bind_socket()
-        self.thread = threading.Thread(
-            target=self._listen_loop, name="VulkanUdpListenerThread", daemon=True
-        )
-        self.thread.start()
-        logger.info(
-            "Vulkan telemetry listener started on UDP port %d", self.port
-        )
-
-    def stop(self):
-        self._running = False
-        if self.sock:
+    def open(self) -> None:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.settimeout(0.5)
+        try:
+            sock.bind(("127.0.0.1", self.port))
+        except OSError:
+            logger.error(
+                "Could not bind to Vulkan UDP port %d", self.port, exc_info=True
+            )
             try:
-                self.sock.close()
-            except Exception:
+                sock.close()
+            except OSError:
                 pass
             self.sock = None
-        if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=1.5)
+            return
+        self.sock = sock
+        logger.info("Vulkan telemetry listener bound to UDP port %d", self.port)
 
-    def _bind_socket(self):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.settimeout(0.5)
+    def close(self) -> None:
+        sock, self.sock = self.sock, None
+        if sock is None:
+            return
         try:
-            self.sock.bind(("127.0.0.1", self.port))
-            logger.info("Successfully bound to Vulkan UDP port %d", self.port)
+            sock.close()
         except OSError:
-            logger.error("Could not bind to Vulkan UDP port %d", self.port, exc_info=True)
+            pass
 
     @staticmethod
     def _parse_payload(raw_str: str) -> dict:
@@ -106,87 +87,66 @@ class VulkanFrameMonitor(FrameMonitor):
                 return default
         return default
 
-    def _listen_loop(self):
-        logger.info("Entering Vulkan telemetry UDP receive loop.")
-        while self._running:
-            try:
-                data, addr = self.sock.recvfrom(1024)
-                if not data:
-                    continue
-                logger.debug("Received Vulkan UDP data: %s", data)
-                raw_str = data.decode("utf-8", errors="replace").strip()
-                payload = self._parse_payload(raw_str)
+    @classmethod
+    def parse_packet(cls, raw_str: str) -> FrameTelemetry:
+        payload = cls._parse_payload(raw_str)
 
-                fps_app = int(self._parse_number(payload.get("fps_app"), 0))
-                fps_app_min = max(0, int(self._parse_number(payload.get("fps_app_min"), 0)))
-                ft_app = self._parse_number(payload.get("ft_app"), 0.0)
+        fps_app = int(cls._parse_number(payload.get("fps_app"), 0))
+        fps_app_min = max(0, int(cls._parse_number(payload.get("fps_app_min"), 0)))
+        ft_app = cls._parse_number(payload.get("ft_app"), 0.0)
 
-                fps_out = int(self._parse_number(payload.get("fps_out"), 0))
-                fps_out_min = max(0, int(self._parse_number(payload.get("fps_out_min"), 0)))
-                ft_out = self._parse_number(payload.get("ft_out"), 0.0)
+        fps_out = int(cls._parse_number(payload.get("fps_out"), 0))
+        fps_out_min = max(0, int(cls._parse_number(payload.get("fps_out_min"), 0)))
+        ft_out = cls._parse_number(payload.get("ft_out"), 0.0)
 
-                fg_raw = payload.get("fg_active")
-                if fg_raw is not None:
-                    if isinstance(fg_raw, str):
-                        fg_active = fg_raw.lower() in ("true", "1")
-                    else:
-                        fg_active = bool(fg_raw)
-                else:
-                    # Robust fallback calculation matching layer logic
-                    fg_active = (
-                        (fps_out >= fps_app + 8 and fps_out >= int(fps_app * 1.35))
-                        if fps_app > 0
-                        else False
-                    )
-
-                with self._lock:
-                    self.fps_app = fps_app
-                    self.fps_app_min = fps_app_min
-                    self.ft_app = ft_app
-                    self.fps_out = fps_out
-                    self.fps_out_min = fps_out_min
-                    self.ft_out = ft_out
-                    self.fg_active = fg_active
-                    self.last_update = time.time()
-            except (TimeoutError, socket.timeout):
-                continue
-            except Exception as e:
-                if self._running:
-                    logger.warning("Error receiving Vulkan telemetry payload: %s", e)
-                    time.sleep(0.05)
-
-    def _check_timeout_locked(self):
-        if time.time() - self.last_update > 2.0:
-            if self.fps_app != 0 or self.fps_out != 0:
-                logger.debug("Vulkan telemetry timeout (> 2.0s without data). Resetting frame metrics to 0.")
-            self.fps_app = 0
-            self.fps_app_min = 0
-            self.ft_app = 0.0
-
-            self.fps_out = 0
-            self.fps_out_min = 0
-            self.ft_out = 0.0
-            self.fg_active = False
-
-    def _check_timeout(self):
-        with self._lock:
-            self._check_timeout_locked()
-
-    def get_telemetry(self) -> FrameTelemetry:
-        with self._lock:
-            self._check_timeout_locked()
-            return FrameTelemetry(
-                fps_app=self.fps_app,
-                fps_app_min=self.fps_app_min,
-                ft_app=self.ft_app,
-                fps_out=self.fps_out,
-                fps_out_min=self.fps_out_min,
-                ft_out=self.ft_out,
-                fg_active=self.fg_active,
+        fg_raw = payload.get("fg_active")
+        if fg_raw is not None:
+            if isinstance(fg_raw, str):
+                fg_active = fg_raw.lower() in ("true", "1")
+            else:
+                fg_active = bool(fg_raw)
+        else:
+            # Robust fallback calculation matching layer logic
+            fg_active = (
+                (fps_out >= fps_app + 8 and fps_out >= int(fps_app * 1.35))
+                if fps_app > 0
+                else False
             )
 
-    def collect(self) -> dict[str, Any]:
-        tel = self.get_telemetry()
+        return FrameTelemetry(
+            fps_app=fps_app,
+            fps_app_min=fps_app_min,
+            ft_app=ft_app,
+            fps_out=fps_out,
+            fps_out_min=fps_out_min,
+            ft_out=ft_out,
+            fg_active=fg_active,
+        )
+
+    def receive_telemetry(self) -> Optional[FrameTelemetry]:
+        sock = self.sock
+        if sock is None:
+            return None
+        try:
+            data, _addr = sock.recvfrom(1024)
+        except (socket.timeout, TimeoutError):
+            return None
+        except OSError:
+            # Socket fechado concorrentemente por close(): encerra silenciosamente.
+            return None
+        if not data:
+            return None
+        raw_str = data.decode("utf-8", errors="replace").strip()
+        try:
+            return self.parse_packet(raw_str)
+        except (json.JSONDecodeError, ValueError, TypeError, AttributeError) as e:
+            logger.warning("Error receiving Vulkan telemetry payload: %s", e)
+            return None
+
+    def acquire(self) -> Optional[dict[str, Any]]:
+        tel = self.receive_telemetry()
+        if tel is None:
+            return None
         return {
             "fps_app": tel.fps_app,
             "fps_app_min": tel.fps_app_min,

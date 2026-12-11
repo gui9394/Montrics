@@ -137,7 +137,7 @@ class GpuMonitor(TelemetryProvider):
             return self._selected_gpu.get_telemetry()
         return GpuTelemetry()
 
-    def collect(self) -> Dict[str, Any]:
+    def acquire(self) -> Optional[Dict[str, Any]]:
         tel = self.get_telemetry()
         return {
             "use": tel.gpu_use,

@@ -1,7 +1,7 @@
 import logging
 import threading
 import time
-from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from .base import TelemetryProvider
@@ -9,68 +9,83 @@ from .base import TelemetryProvider
 logger = logging.getLogger("hardware_monitor.slots")
 
 
-class MonitorSlot(ABC):
-    """Interface uniforme de ciclo de vida e leitura para um monitor configurado."""
+@dataclass(frozen=True)
+class ComponentPolicy:
+    """Política de execução de um ComponentMonitor."""
 
-    def __init__(self, monitor_id: str, provider: TelemetryProvider):
-        self.monitor_id = monitor_id
-        self.provider = provider
-
-    @abstractmethod
-    def start(self) -> None:
-        pass
-
-    @abstractmethod
-    def request_stop(self) -> None:
-        pass
-
-    @abstractmethod
-    def join(self, timeout: float = 2.0) -> None:
-        pass
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self.request_stop()
-        self.join(timeout=timeout)
-
-    @abstractmethod
-    def get_telemetry(self) -> Dict[str, Any]:
-        pass
+    acquire_pause: float = 0.0
+    expiry_timeout: float = 2.0
+    log_expiry: bool = False
 
 
-class PollingSlot(MonitorSlot):
-    """
-    Executa um provedor síncrono em thread daemon isolada (single-flight)
-    e zera o snapshot caso ultrapasse `stale_timeout` sem amostra válida.
-    """
+class ComponentMonitor:
+    """Executa um TelemetryProvider em thread daemon isolada e publica snapshots thread-safe."""
 
     def __init__(
         self,
         monitor_id: str,
         provider: TelemetryProvider,
-        poll_interval: float,
-        stale_timeout: float,
+        policy: ComponentPolicy,
     ):
-        super().__init__(monitor_id, provider)
-        self.poll_interval = max(0.01, float(poll_interval))
-        self.stale_timeout = max(0.05, float(stale_timeout))
+        self.monitor_id = monitor_id
+        self.provider = provider
+        self.policy = policy
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._running = False
         self._thread: Optional[threading.Thread] = None
-        self._started_at: Optional[float] = None
-        self._last_ok: Optional[float] = None
-        self._is_stale = False
         self._latest_data: Dict[str, Any] = dict(self.provider.zero_payload())
+        self._last_ok = time.monotonic()
+        self._is_stale = False
+
+    @classmethod
+    def polling(
+        cls,
+        monitor_id: str,
+        provider: TelemetryProvider,
+        poll_interval: float,
+        stale_timeout: float,
+    ) -> "ComponentMonitor":
+        """Fonte de polling: pausa entre aquisições e WARNING único em stale."""
+        return cls(
+            monitor_id,
+            provider,
+            ComponentPolicy(
+                acquire_pause=max(0.01, float(poll_interval)),
+                expiry_timeout=max(0.05, float(stale_timeout)),
+                log_expiry=True,
+            ),
+        )
+
+    @classmethod
+    def listening(
+        cls,
+        monitor_id: str,
+        provider: TelemetryProvider,
+        idle_timeout: float = 2.0,
+    ) -> "ComponentMonitor":
+        """Fonte de eventos bloqueante: sem pausa e reset silencioso por inatividade."""
+        return cls(
+            monitor_id,
+            provider,
+            ComponentPolicy(
+                acquire_pause=0.0,
+                expiry_timeout=max(0.0, float(idle_timeout)),
+                log_expiry=False,
+            ),
+        )
 
     def start(self) -> None:
-        if self._running and self._thread and self._thread.is_alive():
+        if self._thread and self._thread.is_alive():
             return
+        self.provider.open()
         self._stop_event.clear()
         self._running = True
-        self._started_at = time.monotonic()
+        self._last_ok = time.monotonic()
+        self._is_stale = False
         self._thread = threading.Thread(
-            target=self._poll_loop,
-            name=f"MonitorSlot-{self.monitor_id}",
+            target=self._loop,
+            name=f"ComponentMonitor[{self.monitor_id}]",
             daemon=True,
         )
         self._thread.start()
@@ -78,64 +93,57 @@ class PollingSlot(MonitorSlot):
     def request_stop(self) -> None:
         self._running = False
         self._stop_event.set()
+        self.provider.close()
 
     def join(self, timeout: float = 2.0) -> None:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=timeout)
 
-    def _poll_loop(self) -> None:
+    def stop(self, timeout: float = 2.0) -> None:
+        self.request_stop()
+        self.join(timeout=timeout)
+
+    def _loop(self) -> None:
         while self._running:
             try:
-                sample = dict(self.provider.collect())
-                now = time.monotonic()
-                with self._lock:
-                    self._latest_data = sample
-                    self._last_ok = now
-                    if self._is_stale:
-                        self._is_stale = False
-                        logger.info("Monitor '%s' recovered and resumed telemetry.", self.monitor_id)
+                sample = self.provider.acquire()
             except Exception:
+                if not self._running:
+                    break
                 logger.error(
-                    "Error collecting telemetry in monitor '%s'",
+                    "Error acquiring telemetry in monitor '%s'",
                     self.monitor_id,
                     exc_info=True,
                 )
-
-            if self._stop_event.wait(self.poll_interval):
+                if self._stop_event.wait(max(self.policy.acquire_pause, 0.05)):
+                    break
+                continue
+            if sample is not None:
+                with self._lock:
+                    self._latest_data = dict(sample)
+                    self._last_ok = time.monotonic()
+            if self.policy.acquire_pause > 0 and self._stop_event.wait(
+                self.policy.acquire_pause
+            ):
                 break
 
     def get_telemetry(self) -> Dict[str, Any]:
         now = time.monotonic()
         with self._lock:
-            ref = self._last_ok if self._last_ok is not None else self._started_at
-            if ref is not None and (now - ref) > self.stale_timeout:
-                if not self._is_stale:
+            if now - self._last_ok > self.policy.expiry_timeout:
+                if self.policy.log_expiry and not self._is_stale:
                     self._is_stale = True
                     logger.warning(
-                        "Monitor '%s' exceeded stale_timeout (%.2fs); returning zeroed metrics.",
+                        "Monitor '%s' exceeded expiry_timeout (%.2fs); returning zeroed metrics.",
                         self.monitor_id,
-                        self.stale_timeout,
+                        self.policy.expiry_timeout,
                     )
                 return dict(self.provider.zero_payload())
+            if self._is_stale:
+                self._is_stale = False
+                if self.policy.log_expiry:
+                    logger.info(
+                        "Monitor '%s' recovered and resumed telemetry.",
+                        self.monitor_id,
+                    )
             return dict(self._latest_data)
-
-
-class ListenerSlot(MonitorSlot):
-    """
-    Gerencia provedores orientados a eventos (ex.: VulkanFrameMonitor) sem thread
-    de polling adicional e sem emitir WARNING de travamento por ausência de eventos.
-    """
-
-    def start(self) -> None:
-        if hasattr(self.provider, "start"):
-            self.provider.start()
-
-    def request_stop(self) -> None:
-        if hasattr(self.provider, "stop"):
-            self.provider.stop()
-
-    def join(self, timeout: float = 2.0) -> None:
-        pass
-
-    def get_telemetry(self) -> Dict[str, Any]:
-        return dict(self.provider.collect())

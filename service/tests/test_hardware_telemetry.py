@@ -41,7 +41,7 @@ def test_memory_monitor_collect_canonical_mb_and_zero_payload():
         patch("hardware_monitor.memory.linux.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
     ):
         mon = MemoryMonitor()
-        assert mon.collect() == {"use": 8192, "swap": 512}
+        assert mon.acquire() == {"use": 8192, "swap": 512}
         assert mon.zero_payload() == {"use": 0, "swap": 0}
 
 
@@ -141,7 +141,7 @@ def test_gpu_monitor_collect_and_zero_payload(tmp_path):
     )
     with patch("hardware_monitor.gpu.linux_amd.AmdLinuxGpuDeviceFinder.find_gpus", return_value=[gpu]):
         mon = GpuMonitor(gpu_id="0000:03:00.0")
-        assert mon.collect() == {
+        assert mon.acquire() == {
             "use": 80,
             "clock": 0,
             "temp": 0,

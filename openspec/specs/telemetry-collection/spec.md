@@ -20,16 +20,30 @@ O provedor `memory` SHALL coletar uso de memória RAM e memória Swap em bytes v
 - **WHEN** um monitor `type: memory` coleta `virtual_memory().used = 8589934592` e `swap_memory().used = 536870912`
 - **THEN** sua contribuição retorna `{"use": 8192, "swap": 512}`
 
-### Requirement: Isolamento de execução e timeout por monitor
-O `HardwareMonitor` SHALL executar cada monitor de polling em thread daemon isolada *single-flight* (`PollingSlot`) e gerenciar monitores por eventos via `ListenerSlot`, garantindo que o bloqueio de um monitor não congele os demais e zerando as propriedades de qualquer monitor de polling que exceda `hardware.stale_timeout`.
+### Requirement: Isolamento de execução e timeout por componente
+O `HardwareMonitor` SHALL executar cada monitor configurado em uma instância isolada de `ComponentMonitor`, com thread daemon própria (`ComponentMonitor[<id>]`) e *single-flight* por provedor, garantindo que o bloqueio de um monitor não congele os demais.
 
 #### Scenario: Monitor de polling travado não congela os demais monitores
 - **WHEN** o provedor de `gpu` bloqueia por mais que `hardware.stale_timeout` (`2000` ms) enquanto `cpu`, `ram` e `net` respondem normalmente
 - **THEN** `HardwareMonitor.get_telemetry()` continua retornando valores atualizados para `cpu`, `ram` e `net`, retorna o payload zerado para `gpu`, registra um único `WARNING` na entrada em *stale* e registra `INFO` ao recuperar
 
-#### Scenario: Polling single-flight sem empilhamento de chamadas
-- **WHEN** uma coleta anterior de um monitor de polling ainda está em execução ao vencer o próximo `poll_interval`
-- **THEN** o `PollingSlot` aguarda a conclusão da coleta em andamento antes de iniciar a próxima, sem disparar chamadas concorrentes no mesmo provedor
+#### Scenario: Single-flight sem empilhamento de chamadas
+- **WHEN** uma aquisição anterior de um monitor ainda está em execução ao vencer o próximo `poll_interval`
+- **THEN** o `ComponentMonitor` aguarda a conclusão da aquisição em andamento antes de iniciar a próxima, sem disparar chamadas concorrentes no mesmo provedor
+
+### Requirement: Política de expiração por tipo de fonte
+O `ComponentMonitor` SHALL zerar o snapshot via `zero_payload()` quando `time.monotonic()` exceder a política configurada: monitores de polling usam `hardware.stale_timeout` e registram um único `WARNING` na entrada em *stale* mais `INFO` na recuperação; monitores de eventos usam `idle_timeout` de `2.0` segundos e zeram silenciosamente.
+
+#### Scenario: Timeout de inatividade de jogo não sinaliza falha
+- **WHEN** nenhum pacote UDP é recebido por mais de 2,0 segundos
+- **THEN** `ComponentMonitor.get_telemetry()` retorna `zero_payload()` (`fps_app`, `fps_out`, frametimes, `fps_app_min` e `fps_out_min` em `0` e `fg_active` em `False`) sem emitir `WARNING`
+
+### Requirement: Ciclo de vida do ComponentMonitor
+O `ComponentMonitor` SHALL abrir o provedor via `open()` no `start()`, iniciar uma thread daemon `ComponentMonitor[<id>]` consumindo `acquire()` e, no `stop()`, sinalizar encerramento, chamar `close()` para desbloquear I/O e aguardar o término da thread via `join()`.
+
+#### Scenario: ComponentMonitor gerencia thread e ciclo de vida do provedor
+- **WHEN** `ComponentMonitor.start()` e `ComponentMonitor.stop()` são chamados
+- **THEN** o slot abre o provedor, inicia a thread daemon `ComponentMonitor[<id>]`, e ao parar sinaliza encerramento, chama `close()` e aguarda o `join()`
 
 ### Requirement: Composição dinâmica do payload por registro de monitores
 O `HardwareMonitor` SHALL instanciar dinamicamente os slots de monitores a partir do mapa `monitors` de `DaemonConfig` via registro por `type` e agregar suas contribuições em um dicionário indexado pelo `id` de cada monitor.
@@ -50,25 +64,25 @@ O provedor `amd_gpu` com `AmdLinuxGpuDeviceFinder` SHALL descobrir GPUs AMD em `
 - **THEN** a contribuição do monitor contém `vram_use: 4096` (dedicada em MB) e `vram_shared: 1024` (compartilhada/GTT em MB) sem pré-somá-los
 
 ### Requirement: Recepção de telemetria de quadros via UDP
-O provedor `vulkan_frame` (`VulkanFrameMonitor`) SHALL escutar pacotes JSON via socket UDP em `127.0.0.1:9881` (ou porta configurada no monitor / `MONTRICS_LAYER_PORT`), garantir métricas `>= 0` com fallback para vírgula decimal e resetar todas as métricas para `0`/`False` após 2 segundos sem pacotes via `ListenerSlot` sem emitir `WARNING` de erro.
+O provedor `vulkan_frame` (`VulkanFrameMonitor`) SHALL escutar pacotes JSON via socket UDP em `127.0.0.1:9881` (ou porta configurada no monitor / `MONTRICS_LAYER_PORT`) sem gerenciar threads internamente, expondo `FrameTelemetry` via `receive_telemetry()` e o dicionário canônico via `acquire()`, garantindo métricas `>= 0` com fallback para vírgula decimal e deixando o reset por inatividade após `2.0` segundos a cargo do `ComponentMonitor` com política de listening, sem emitir `WARNING` de erro.
 
 #### Scenario: Payload UDP com vírgula decimal
 - **WHEN** um pacote UDP chega com campos numéricos usando vírgula decimal (ex.: `"ft_app":603,68`)
-- **THEN** o `VulkanFrameMonitor` sanitiza e interpreta corretamente os valores numéricos sem descartar o pacote
+- **THEN** o `VulkanFrameMonitor` sanitiza e interpreta corretamente os valores numéricos em `FrameTelemetry` sem descartar o pacote
 
 #### Scenario: Estado inicial e campos omitidos ou negativos no payload UDP
-- **WHEN** `VulkanFrameMonitor` é instanciado antes de qualquer pacote UDP, ou recebe um JSON sem `fps_app_min`/`fps_out_min` ou com valores negativos (ex.: `-1`)
+- **WHEN** o `ComponentMonitor` é consultado antes de qualquer pacote UDP, ou `VulkanFrameMonitor` recebe um JSON sem `fps_app_min`/`fps_out_min` ou com valores negativos (ex.: `-1`)
 - **THEN** `get_telemetry()` retorna `fps_app_min = 0` e `fps_out_min = 0` (ou valor inteiro `>= 0` enviado) sem propagar `-1`
 
 #### Scenario: Timeout de inatividade de jogo
 - **WHEN** nenhum pacote UDP é recebido por mais de 2,0 segundos
-- **THEN** `get_telemetry()` redefine `fps_app`, `fps_out`, frametimes, `fps_app_min` e `fps_out_min` para `0` e `fg_active` para `False` sem sinalizar falha de monitor travado
+- **THEN** `ComponentMonitor.get_telemetry()` redefine o retorno para `zero_payload()` (`fps_app`, `fps_out`, frametimes, `fps_app_min` e `fps_out_min` em `0` e `fg_active` em `False`) sem sinalizar falha de monitor travado
 
 ### Requirement: Sincronização thread-safe nos monitores de quadros
-O provedor `VulkanFrameMonitor` SHALL proteger atualizações, leituras e expiração por timeout das métricas de quadros com exclusão mútua para evitar estados parciais entre threads.
+O `ComponentMonitor` SHALL proteger atualizações, leituras e expiração por `idle_timeout` (`time.monotonic()`) das métricas de quadros com exclusão mútua (`threading.Lock`) para evitar estados parciais entre threads.
 
 #### Scenario: Leitura concorrente durante atualização e timeout
-- **WHEN** a thread receptora atualiza métricas simultaneamente à chamada de leitura periódica pelo monitor de hardware
+- **WHEN** a thread do `ComponentMonitor` atualiza métricas simultaneamente à chamada de `get_telemetry()` pelo `HardwareMonitor`
 - **THEN** o snapshot retornado contém métricas consistentes de um único estado sem mistura entre pacotes ou reset parcial
 
 ### Requirement: Coleta de taxa de transferência de rede no Linux

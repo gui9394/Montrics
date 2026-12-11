@@ -41,7 +41,7 @@ def test_net_provider_sums_only_configured_interfaces_ignoring_virtual():
     with patch("hardware_monitor.net.linux.psutil.net_io_counters", side_effect=[t0, t1]), \
          patch("hardware_monitor.net.linux.time.monotonic", side_effect=[10.0, 12.0]):
         mon = NetMonitor(["enp4s0", "wlp5s0"])
-        collected = mon.collect()
+        collected = mon.acquire()
 
     # Over 2.0s: rx delta = 307200 -> 153600 B/s = 150 KB/s; tx delta = 102400 -> 51200 B/s = 50 KB/s
     assert collected == {"down": 150, "up": 50}

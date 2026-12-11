@@ -1,5 +1,6 @@
 from abc import abstractmethod
 from dataclasses import dataclass
+from typing import Optional
 
 from ..base import TelemetryProvider
 
@@ -28,6 +29,8 @@ class FrameTelemetry:
 
 
 class FrameMonitor(TelemetryProvider):
+    """Contrato de coleta de telemetria de framerate/frametime."""
+
     @abstractmethod
-    def get_telemetry(self) -> FrameTelemetry:
-        pass
+    def receive_telemetry(self) -> Optional[FrameTelemetry]:
+        """Retorna a telemetria de frames mais recente ou None em timeout."""

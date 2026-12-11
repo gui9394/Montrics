@@ -9,58 +9,59 @@ from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameMonitor
 from .gpu.core import GpuMonitor
 from .memory.core import MemoryMonitor
 from .net.core import NetMonitor
-from .slots import ListenerSlot, MonitorSlot, PollingSlot
+from .slots import ComponentMonitor
 
 logger = logging.getLogger("hardware_monitor")
 
-SlotBuilder = Callable[[str, Dict[str, Any], HardwareConfig], MonitorSlot]
+ComponentBuilder = Callable[[str, Dict[str, Any], HardwareConfig], ComponentMonitor]
 
 
-def build_default_registry() -> Dict[str, SlotBuilder]:
+def build_default_registry() -> Dict[str, ComponentBuilder]:
     """Cria o registro padrão de tipos de monitores suportados."""
 
-    def _build_cpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+    def _build_cpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         socket_id = int(cfg.get("socket_id", 0))
-        return PollingSlot(
+        return ComponentMonitor.polling(
             monitor_id=monitor_id,
             provider=CpuMonitor(socket_id=socket_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_memory(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
-        return PollingSlot(
+    def _build_memory(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
+        return ComponentMonitor.polling(
             monitor_id=monitor_id,
             provider=MemoryMonitor(),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_amd_gpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+    def _build_amd_gpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         gpu_id = str(cfg.get("gpu_id", "") or "")
-        return PollingSlot(
+        return ComponentMonitor.polling(
             monitor_id=monitor_id,
             provider=GpuMonitor(gpu_id=gpu_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_net(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+    def _build_net(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         interfaces = cfg.get("interfaces", [])
-        return PollingSlot(
+        return ComponentMonitor.polling(
             monitor_id=monitor_id,
             provider=NetMonitor(interfaces=interfaces),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_vulkan_frame(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> MonitorSlot:
+    def _build_vulkan_frame(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         port = cfg.get("port")
         if port == DEFAULT_VULKAN_PORT and os.environ.get("MONTRICS_LAYER_PORT"):
             port = None
-        return ListenerSlot(
+        return ComponentMonitor.listening(
             monitor_id=monitor_id,
-            provider=VulkanFrameMonitor(port=port, auto_start=False),
+            provider=VulkanFrameMonitor(port=port),
+            idle_timeout=2.0,
         )
 
     return {
@@ -73,19 +74,19 @@ def build_default_registry() -> Dict[str, SlotBuilder]:
 
 
 class MonitorRegistry:
-    """Resolve declarações de monitores de config.yml em MonitorSlots isolados."""
+    """Resolve declarações de monitores de config.yml em ComponentMonitors isolados."""
 
-    def __init__(self, builders: Optional[Dict[str, SlotBuilder]] = None):
-        self._builders: Dict[str, SlotBuilder] = (
+    def __init__(self, builders: Optional[Dict[str, ComponentBuilder]] = None):
+        self._builders: Dict[str, ComponentBuilder] = (
             dict(builders) if builders is not None else build_default_registry()
         )
 
-    def register(self, monitor_type: str, builder: SlotBuilder) -> None:
+    def register(self, monitor_type: str, builder: ComponentBuilder) -> None:
         self._builders[monitor_type] = builder
 
     def create_slot(
         self, monitor_id: str, cfg: Dict[str, Any], hardware_cfg: HardwareConfig
-    ) -> MonitorSlot:
+    ) -> ComponentMonitor:
         mon_type = cfg.get("type")
         if mon_type not in self._builders:
             raise ValueError(f"Unsupported monitor type '{mon_type}' for monitor '{monitor_id}'")
@@ -94,7 +95,7 @@ class MonitorRegistry:
 
 class HardwareMonitor:
     """
-    Composite provider that instantiates isolated MonitorSlots from DaemonConfig
+    Composite provider that instantiates isolated ComponentMonitors from DaemonConfig
     and aggregates each monitor's nested dictionary contribution by monitor id.
     """
 
@@ -102,11 +103,11 @@ class HardwareMonitor:
         self,
         config: DaemonConfig,
         registry: Optional[MonitorRegistry] = None,
-        slots: Optional[Dict[str, MonitorSlot]] = None,
+        slots: Optional[Dict[str, ComponentMonitor]] = None,
     ):
         self.config = config
         self.registry = registry or MonitorRegistry()
-        self.slots: Dict[str, MonitorSlot] = (
+        self.slots: Dict[str, ComponentMonitor] = (
             dict(slots) if slots is not None else self._build_slots()
         )
         self._running = False
@@ -117,8 +118,8 @@ class HardwareMonitor:
             self.config.hardware.stale_timeout,
         )
 
-    def _build_slots(self) -> Dict[str, MonitorSlot]:
-        created: Dict[str, MonitorSlot] = {}
+    def _build_slots(self) -> Dict[str, ComponentMonitor]:
+        created: Dict[str, ComponentMonitor] = {}
         try:
             for monitor_id, mon_cfg in self.config.monitors.items():
                 created[monitor_id] = self.registry.create_slot(
