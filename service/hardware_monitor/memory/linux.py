@@ -1,15 +1,18 @@
 import logging
 import psutil
 
-from .core import BaseMemoryProvider, MemoryTelemetry
+from ..base import TelemetryProvider
+from .core import MemoryTelemetry
 
 logger = logging.getLogger("hardware_monitor.memory.linux")
 
 
-class LinuxMemoryProvider(BaseMemoryProvider):
+class LinuxMemoryProvider(TelemetryProvider):
     """
     Linux memory telemetry provider reading RAM and Swap usage via psutil.
     """
+
+    telemetry_type = MemoryTelemetry
 
     def _get_ram_bytes(self) -> int:
         try:
@@ -25,8 +28,8 @@ class LinuxMemoryProvider(BaseMemoryProvider):
             logger.error("Error reading swap memory from psutil", exc_info=True)
             return 0
 
-    def get_telemetry(self) -> MemoryTelemetry:
+    def acquire(self) -> MemoryTelemetry:
         return MemoryTelemetry(
-            ram_bytes=self._get_ram_bytes(),
-            ram_swap_bytes=self._get_ram_swap_bytes(),
+            use=round(self._get_ram_bytes() / (1024**2)),
+            swap=round(self._get_ram_swap_bytes() / (1024**2)),
         )

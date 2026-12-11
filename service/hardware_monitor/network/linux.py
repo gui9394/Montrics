@@ -4,16 +4,19 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import psutil
 
-from .core import BaseNetProvider, NetworkTelemetry
+from ..base import TelemetryProvider
+from .core import NetworkTelemetry
 
-logger = logging.getLogger("hardware_monitor.net.linux")
+logger = logging.getLogger("hardware_monitor.network.linux")
 
 
-class LinuxNetProvider(BaseNetProvider):
+class LinuxNetworkProvider(TelemetryProvider):
     """
     Linux network throughput provider using psutil per-NIC counters.
     Measures only the interfaces configured in `interfaces`.
     """
+
+    telemetry_type = NetworkTelemetry
 
     def __init__(self, interfaces: Optional[Sequence[str]] = None):
         self.interfaces: List[str] = list(
@@ -54,9 +57,9 @@ class LinuxNetProvider(BaseNetProvider):
             )
             self._warned_missing = True
         else:
-            logger.info("Initialized LinuxNetProvider for interfaces: %s", self.interfaces)
+            logger.info("Initialized LinuxNetworkProvider for interfaces: %s", self.interfaces)
 
-    def get_telemetry(self) -> NetworkTelemetry:
+    def acquire(self) -> NetworkTelemetry:
         if not self.interfaces:
             return NetworkTelemetry()
 
@@ -117,6 +120,6 @@ class LinuxNetProvider(BaseNetProvider):
             self._warned_missing = False
 
         return NetworkTelemetry(
-            rx_bytes_per_sec=int(round(delta_rx / dt)),
-            tx_bytes_per_sec=int(round(delta_tx / dt)),
+            down=round(round(delta_rx / dt) / 1024),
+            up=round(round(delta_tx / dt) / 1024),
         )

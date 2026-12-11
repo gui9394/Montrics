@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Optional
 
 import psutil
 
-from .core import BaseCpuProvider, CpuTelemetry
+from ..base import TelemetryProvider
+from .core import CpuTelemetry
 
 logger = logging.getLogger("hardware_monitor.cpu.linux")
 
@@ -73,12 +74,14 @@ def _cpu_times_total_and_idle(sample: Any) -> tuple[float, float]:
     return total, idle
 
 
-class LinuxCpuProvider(BaseCpuProvider):
+class LinuxCpuProvider(TelemetryProvider):
     """
     Linux CPU telemetry provider isolated per physical socket (`socket_id`).
     Uses stateless `psutil.cpu_times(percpu=True)` deltas and Linux sysfs topology
     so concurrent socket instances never share mutable global state.
     """
+
+    telemetry_type = CpuTelemetry
 
     def __init__(
         self,
@@ -281,9 +284,9 @@ class LinuxCpuProvider(BaseCpuProvider):
 
         return 0
 
-    def get_telemetry(self) -> CpuTelemetry:
+    def acquire(self) -> CpuTelemetry:
         return CpuTelemetry(
-            cpu_use=self._get_cpu_use(),
-            cpu_clock=self._get_cpu_clock(),
-            cpu_temp=self._get_cpu_temp(),
+            use=self._get_cpu_use(),
+            clock=int(self._get_cpu_clock()),
+            temp=int(self._get_cpu_temp()),
         )

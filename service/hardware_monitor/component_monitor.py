@@ -1,12 +1,12 @@
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Dict, Optional
 
 from .base import TelemetryProvider
 
-logger = logging.getLogger("hardware_monitor.slots")
+logger = logging.getLogger("hardware_monitor.component_monitor")
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,8 @@ class ComponentMonitor:
         self._stop_event = threading.Event()
         self._running = False
         self._thread: Optional[threading.Thread] = None
-        self._latest_data: Dict[str, Any] = dict(self.provider.zero_payload())
+        self._zero: Dict[str, Any] = asdict(provider.telemetry_type())
+        self._latest_data: Dict[str, Any] = dict(self._zero)
         self._last_ok = time.monotonic()
         self._is_stale = False
 
@@ -119,8 +120,9 @@ class ComponentMonitor:
                     break
                 continue
             if sample is not None:
+                data = asdict(sample)
                 with self._lock:
-                    self._latest_data = dict(sample)
+                    self._latest_data = dict(data)
                     self._last_ok = time.monotonic()
             if self.policy.acquire_pause > 0 and self._stop_event.wait(
                 self.policy.acquire_pause
@@ -138,7 +140,7 @@ class ComponentMonitor:
                         self.monitor_id,
                         self.policy.expiry_timeout,
                     )
-                return dict(self.provider.zero_payload())
+                return dict(self._zero)
             if self._is_stale:
                 self._is_stale = False
                 if self.policy.log_expiry:

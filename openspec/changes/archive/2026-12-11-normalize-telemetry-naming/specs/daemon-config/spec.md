@@ -1,0 +1,17 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Persistência de configuração YAML com monitores dinâmicos
+
+O `ConfigManager` SHALL carregar e persistir a configuração em `~/.config/Montrics/config.yml` usando `yaml.safe_load` padrão, estruturada nas seções `device` (`serial_port`, `baud_rate`, `poll_interval`, `layout_file`, `screen_rotation`), `hardware` (`poll_interval`, `stale_timeout`) e `monitors` (mapa onde cada chave é o `id` único do monitor contendo `type` e parâmetros específicos do provedor), criando o arquivo com os monitores padrão (`cpu`, `ram`, `gpu`, `net`, `frame`) caso não exista.
+
+#### Scenario: Primeira execução sem arquivo de configuração
+
+- **WHEN** o daemon inicia e `~/.config/Montrics/config.yml` não existe
+- **THEN** o `ConfigManager` cria o diretório pai e grava o arquivo YAML padrão com `device`, `hardware` (`poll_interval: 500`, `stale_timeout: 2000`) e o mapa `monitors` contendo `cpu` (`type: cpu`, `socket_id: 0`), `ram` (`type: memory`), `gpu` (`type: gpu`, `gpu_id: ""`), `net` (`type: network`, `interfaces: []`) e `frame` (`type: vulkan_frame`, `port: 9881`)
+
+#### Scenario: Falha de leitura ou sintaxe YAML inválida
+
+- **WHEN** `~/.config/Montrics/config.yml` existe mas contém sintaxe YAML inválida ou erro de leitura
+- **THEN** o `ConfigManager` registra erro no log e retorna uma instância padrão de `DaemonConfig`

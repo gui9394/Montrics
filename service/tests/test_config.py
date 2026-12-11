@@ -22,6 +22,8 @@ def test_config_manager_creates_default_yaml_on_first_run(tmp_path):
     assert raw["hardware"]["poll_interval"] == 500
     assert raw["hardware"]["stale_timeout"] == 2000
     assert raw["monitors"] == default_monitors()
+    assert raw["monitors"]["gpu"] == {"type": "gpu", "gpu_id": ""}
+    assert raw["monitors"]["net"] == {"type": "network", "interfaces": []}
     assert cfg.monitors == default_monitors()
 
 
@@ -35,8 +37,8 @@ def test_config_manager_saves_and_loads_dynamic_monitors(tmp_path):
             "monitors": {
                 "cpu0": {"type": "cpu", "socket_id": 0},
                 "cpu1": {"type": "cpu", "socket_id": 1},
-                "gpu_dgpu": {"type": "amd_gpu", "gpu_id": "0000:03:00.0"},
-                "wan": {"type": "net", "interfaces": "enp4s0"},
+                "gpu_dgpu": {"type": "gpu", "gpu_id": "0000:03:00.0"},
+                "wan": {"type": "network", "interfaces": "enp4s0"},
             },
         }
     )
@@ -49,6 +51,8 @@ def test_config_manager_saves_and_loads_dynamic_monitors(tmp_path):
     assert reloaded.hardware.poll_interval == 250
     assert reloaded.hardware.stale_timeout == 3000
     assert list(reloaded.monitors.keys()) == ["cpu0", "cpu1", "gpu_dgpu", "wan"]
+    assert reloaded.monitors["gpu_dgpu"]["type"] == "gpu"
+    assert reloaded.monitors["wan"]["type"] == "network"
     assert reloaded.monitors["wan"]["interfaces"] == ["enp4s0"]
 
 

@@ -4,7 +4,7 @@ from typing import Any, Dict
 
 MONITOR_ID_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_MONITOR_IDS = frozenset({"type"})
-SUPPORTED_MONITOR_TYPES = frozenset({"cpu", "memory", "amd_gpu", "net", "vulkan_frame"})
+SUPPORTED_MONITOR_TYPES = frozenset({"cpu", "memory", "gpu", "network", "vulkan_frame"})
 
 
 def default_monitors() -> Dict[str, Dict[str, Any]]:
@@ -12,8 +12,8 @@ def default_monitors() -> Dict[str, Dict[str, Any]]:
     return {
         "cpu": {"type": "cpu", "socket_id": 0},
         "ram": {"type": "memory"},
-        "gpu": {"type": "amd_gpu", "gpu_id": ""},
-        "net": {"type": "net", "interfaces": []},
+        "gpu": {"type": "gpu", "gpu_id": ""},
+        "net": {"type": "network", "interfaces": []},
         "frame": {"type": "vulkan_frame", "port": 9881},
     }
 
@@ -50,7 +50,7 @@ def validate_monitors_map(raw_monitors: Any) -> Dict[str, Dict[str, Any]]:
             )
 
         entry = dict(raw_cfg)
-        if mon_type == "net" and "interfaces" in entry:
+        if mon_type == "network" and "interfaces" in entry:
             raw_ifaces = entry["interfaces"]
             if isinstance(raw_ifaces, str):
                 stripped = raw_ifaces.strip()

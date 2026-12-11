@@ -2,9 +2,9 @@ import glob
 import logging
 import os
 import re
-from typing import List, Optional
+from typing import Optional
 
-from .core import GpuDevice, GpuDeviceFinder, GpuTelemetry
+from .core import GpuDevice, GpuTelemetry
 
 logger = logging.getLogger("hardware_monitor.gpu.linux.amd")
 
@@ -27,15 +27,19 @@ class AmdLinuxGpuDevice(GpuDevice):
 
     def __init__(
         self,
-        card_name: str,
-        name: str,
-        pci_id: str,
-        device_dir: str,
-        hwmon_dir: Optional[str],
+        gpu_id: str,
+        device_dir: Optional[str] = None,
+        hwmon_dir: Optional[str] = None,
     ):
-        super().__init__(gpu_id=pci_id, name=name)
-        self.card_name = card_name
+        super().__init__(gpu_id=gpu_id)
+        if device_dir is None:
+            device_dir = os.path.join("/sys/bus/pci/devices", gpu_id)
         self.device_dir = device_dir
+        if hwmon_dir is None:
+            hwmon_paths = sorted(
+                glob.glob(os.path.join(device_dir, "hwmon", "hwmon*"))
+            )
+            hwmon_dir = hwmon_paths[0] if hwmon_paths else None
         self.hwmon_dir = hwmon_dir
 
     def _get_gpu_use(self) -> int:
@@ -131,89 +135,11 @@ class AmdLinuxGpuDevice(GpuDevice):
     def _get_vram_shared_bytes(self) -> int:
         return self._read_sysfs_bytes("mem_info_gtt_used")
 
-    def get_telemetry(self) -> GpuTelemetry:
+    def acquire(self) -> GpuTelemetry:
         return GpuTelemetry(
-            gpu_use=self._get_gpu_use(),
-            gpu_clock=self._get_gpu_clock(),
-            gpu_temp=self._get_gpu_temp(),
-            vram_bytes=self._get_vram_bytes(),
-            vram_shared_bytes=self._get_vram_shared_bytes(),
+            use=self._get_gpu_use(),
+            clock=int(self._get_gpu_clock()),
+            temp=int(self._get_gpu_temp()),
+            vram_use=round(self._get_vram_bytes() / (1024**2)),
+            vram_shared=round(self._get_vram_shared_bytes() / (1024**2)),
         )
-
-
-class AmdLinuxGpuDeviceFinder(GpuDeviceFinder):
-    """
-    Device finder for AMD GPUs on Linux via sysfs.
-    """
-
-    def _get_gpu_friendly_name(self, card_path: str, pci_id: str) -> str:
-        for sysfs_file in ("product_name", "label", "model"):
-            fpath = os.path.join(card_path, sysfs_file)
-            if os.path.exists(fpath):
-                val = _read_file(fpath)
-                if val:
-                    return val
-
-        if pci_id:
-            try:
-                import subprocess
-
-                out = subprocess.check_output(
-                    ["lspci", "-s", pci_id],
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    timeout=2.0,
-                ).strip()
-                if out:
-                    if ":" in out:
-                        dev_info = out.split(":", 2)[-1].strip()
-                        dev_info = re.sub(r"\s*\(rev\s+[0-9a-fA-F]+\)", "", dev_info)
-                        brackets = re.findall(r"\[([^\]]+)\]", dev_info)
-                        if brackets:
-                            for b in reversed(brackets):
-                                if "AMD" not in b.upper() or len(brackets) == 1:
-                                    return b.strip()
-                            return brackets[-1].strip()
-                        return dev_info
-            except Exception:
-                pass
-
-        return f"AMD GPU ({pci_id})"
-
-    def find_gpus(self) -> List[GpuDevice]:
-        gpus: List[GpuDevice] = []
-        for card_path in sorted(glob.glob("/sys/class/drm/card*/device")):
-            is_amd = False
-
-            if os.path.exists(os.path.join(card_path, "gpu_busy_percent")):
-                is_amd = True
-            else:
-                vendor = _read_file(os.path.join(card_path, "vendor"))
-                if vendor and "1002" in vendor.lower():
-                    is_amd = True
-
-            if is_amd:
-                card_name = os.path.basename(os.path.dirname(card_path))
-                real_path = os.path.realpath(card_path)
-                pci_id = os.path.basename(real_path)
-                friendly_name = self._get_gpu_friendly_name(card_path, pci_id)
-
-                hwmon_paths = glob.glob(os.path.join(card_path, "hwmon", "hwmon*"))
-                hwmon_dir = hwmon_paths[0] if hwmon_paths else None
-
-                if not hwmon_dir:
-                    for h_path in glob.glob("/sys/class/hwmon/hwmon*"):
-                        name = _read_file(os.path.join(h_path, "name"))
-                        if name == "amdgpu":
-                            hwmon_dir = h_path
-                            break
-
-                gpu_device = AmdLinuxGpuDevice(
-                    card_name=card_name,
-                    name=friendly_name,
-                    pci_id=pci_id,
-                    device_dir=card_path,
-                    hwmon_dir=hwmon_dir,
-                )
-                gpus.append(gpu_device)
-        return gpus

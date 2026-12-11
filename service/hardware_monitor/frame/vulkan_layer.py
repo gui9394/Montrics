@@ -5,14 +5,14 @@ import re
 import socket
 from typing import Any, Optional
 
-from .core import FrameMonitor, FrameTelemetry
+from .core import FrameProvider, FrameTelemetry
 
 logger = logging.getLogger("hardware_monitor.frame.vulkan_layer")
 
 DEFAULT_VULKAN_PORT = 9881
 
 
-class VulkanFrameMonitor(FrameMonitor):
+class VulkanFrameProvider(FrameProvider):
     """
     Provider síncrono que escuta um socket UDP em 127.0.0.1 (porta padrão 9881)
     por telemetria enviada pela Vulkan Implicit Layer. A porta pode ser
@@ -116,10 +116,10 @@ class VulkanFrameMonitor(FrameMonitor):
         return FrameTelemetry(
             fps_app=fps_app,
             fps_app_min=fps_app_min,
-            ft_app=ft_app,
+            ft_app=round(ft_app, 2),
             fps_out=fps_out,
             fps_out_min=fps_out_min,
-            ft_out=ft_out,
+            ft_out=round(ft_out, 2),
             fg_active=fg_active,
         )
 
@@ -143,27 +143,3 @@ class VulkanFrameMonitor(FrameMonitor):
             logger.warning("Error receiving Vulkan telemetry payload: %s", e)
             return None
 
-    def acquire(self) -> Optional[dict[str, Any]]:
-        tel = self.receive_telemetry()
-        if tel is None:
-            return None
-        return {
-            "fps_app": tel.fps_app,
-            "fps_app_min": tel.fps_app_min,
-            "ft_app": round(tel.ft_app, 2),
-            "fps_out": tel.fps_out,
-            "fps_out_min": tel.fps_out_min,
-            "ft_out": round(tel.ft_out, 2),
-            "fg_active": tel.fg_active,
-        }
-
-    def zero_payload(self) -> dict[str, Any]:
-        return {
-            "fps_app": 0,
-            "fps_app_min": 0,
-            "ft_app": 0.0,
-            "fps_out": 0,
-            "fps_out_min": 0,
-            "ft_out": 0.0,
-            "fg_active": False,
-        }

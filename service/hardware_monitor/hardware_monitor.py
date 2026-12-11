@@ -4,12 +4,12 @@ from typing import Any, Callable, Dict, Optional
 
 from config.models import DaemonConfig, HardwareConfig
 
-from .cpu.core import CpuMonitor
-from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameMonitor
-from .gpu.core import GpuMonitor
-from .memory.core import MemoryMonitor
-from .net.core import NetMonitor
-from .slots import ComponentMonitor
+from .component_monitor import ComponentMonitor
+from .cpu.core import build_cpu_provider
+from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameProvider
+from .gpu.factory import build_gpu_provider
+from .memory.core import build_memory_provider
+from .network.core import build_network_provider
 
 logger = logging.getLogger("hardware_monitor")
 
@@ -23,7 +23,7 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
         socket_id = int(cfg.get("socket_id", 0))
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=CpuMonitor(socket_id=socket_id),
+            provider=build_cpu_provider(socket_id=socket_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -31,25 +31,25 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
     def _build_memory(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=MemoryMonitor(),
+            provider=build_memory_provider(),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_amd_gpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
+    def _build_gpu(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         gpu_id = str(cfg.get("gpu_id", "") or "")
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=GpuMonitor(gpu_id=gpu_id),
+            provider=build_gpu_provider(gpu_id=gpu_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
 
-    def _build_net(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
+    def _build_network(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         interfaces = cfg.get("interfaces", [])
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=NetMonitor(interfaces=interfaces),
+            provider=build_network_provider(interfaces=interfaces),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -60,20 +60,20 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
             port = None
         return ComponentMonitor.listening(
             monitor_id=monitor_id,
-            provider=VulkanFrameMonitor(port=port),
+            provider=VulkanFrameProvider(port=port),
             idle_timeout=2.0,
         )
 
     return {
         "cpu": _build_cpu,
         "memory": _build_memory,
-        "amd_gpu": _build_amd_gpu,
-        "net": _build_net,
+        "gpu": _build_gpu,
+        "network": _build_network,
         "vulkan_frame": _build_vulkan_frame,
     }
 
 
-class MonitorRegistry:
+class ComponentRegistry:
     """Resolve declarações de monitores de config.yml em ComponentMonitors isolados."""
 
     def __init__(self, builders: Optional[Dict[str, ComponentBuilder]] = None):
@@ -84,7 +84,7 @@ class MonitorRegistry:
     def register(self, monitor_type: str, builder: ComponentBuilder) -> None:
         self._builders[monitor_type] = builder
 
-    def create_slot(
+    def create_component(
         self, monitor_id: str, cfg: Dict[str, Any], hardware_cfg: HardwareConfig
     ) -> ComponentMonitor:
         mon_type = cfg.get("type")
@@ -102,32 +102,32 @@ class HardwareMonitor:
     def __init__(
         self,
         config: DaemonConfig,
-        registry: Optional[MonitorRegistry] = None,
-        slots: Optional[Dict[str, ComponentMonitor]] = None,
+        registry: Optional[ComponentRegistry] = None,
+        components: Optional[Dict[str, ComponentMonitor]] = None,
     ):
         self.config = config
-        self.registry = registry or MonitorRegistry()
-        self.slots: Dict[str, ComponentMonitor] = (
-            dict(slots) if slots is not None else self._build_slots()
+        self.registry = registry or ComponentRegistry()
+        self.components: Dict[str, ComponentMonitor] = (
+            dict(components) if components is not None else self._build_components()
         )
         self._running = False
         logger.info(
             "Initialized HardwareMonitor with monitors=%s (poll_interval=%dms, stale_timeout=%dms)",
-            list(self.slots.keys()),
+            list(self.components.keys()),
             self.config.hardware.poll_interval,
             self.config.hardware.stale_timeout,
         )
 
-    def _build_slots(self) -> Dict[str, ComponentMonitor]:
+    def _build_components(self) -> Dict[str, ComponentMonitor]:
         created: Dict[str, ComponentMonitor] = {}
         try:
             for monitor_id, mon_cfg in self.config.monitors.items():
-                created[monitor_id] = self.registry.create_slot(
+                created[monitor_id] = self.registry.create_component(
                     monitor_id, mon_cfg, self.config.hardware
                 )
         except Exception:
-            for slot in created.values():
-                slot.stop()
+            for component in created.values():
+                component.stop()
             raise
         return created
 
@@ -135,20 +135,20 @@ class HardwareMonitor:
         if self._running:
             return
         self._running = True
-        for slot in self.slots.values():
-            slot.start()
-        logger.info("All HardwareMonitor slots started.")
+        for component in self.components.values():
+            component.start()
+        logger.info("All HardwareMonitor components started.")
 
     def stop(self) -> None:
-        logger.info("Stopping HardwareMonitor slots...")
+        logger.info("Stopping HardwareMonitor components...")
         self._running = False
-        for slot in self.slots.values():
-            slot.request_stop()
-        for slot in self.slots.values():
-            slot.join(timeout=2.0)
+        for component in self.components.values():
+            component.request_stop()
+        for component in self.components.values():
+            component.join(timeout=2.0)
 
     def get_telemetry(self) -> Dict[str, Dict[str, Any]]:
         return {
-            monitor_id: slot.get_telemetry()
-            for monitor_id, slot in self.slots.items()
+            monitor_id: component.get_telemetry()
+            for monitor_id, component in self.components.items()
         }

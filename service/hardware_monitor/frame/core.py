@@ -28,8 +28,13 @@ class FrameTelemetry:
     fg_active: bool = False
 
 
-class FrameMonitor(TelemetryProvider):
+class FrameProvider(TelemetryProvider):
     """Contrato de coleta de telemetria de framerate/frametime."""
+
+    telemetry_type = FrameTelemetry
+
+    def acquire(self) -> Optional[FrameTelemetry]:
+        return self.receive_telemetry()
 
     @abstractmethod
     def receive_telemetry(self) -> Optional[FrameTelemetry]:

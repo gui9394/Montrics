@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import unittest
+from dataclasses import asdict
 from unittest import mock
 
 # Ensure service path is importable
@@ -13,9 +14,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from config.models import DaemonConfig
 from hardware_monitor.frame.core import FrameTelemetry
-from hardware_monitor.frame.vulkan_layer import VulkanFrameMonitor
+from hardware_monitor.frame.vulkan_layer import VulkanFrameProvider
 from hardware_monitor.hardware_monitor import HardwareMonitor
-from hardware_monitor.slots import ComponentMonitor
+from hardware_monitor.component_monitor import ComponentMonitor
 
 TELEMETRY_KEYS = {
     "fps_app",
@@ -28,7 +29,7 @@ TELEMETRY_KEYS = {
 }
 
 
-class TestVulkanFrameMonitorParsing(unittest.TestCase):
+class TestVulkanFrameProviderParsing(unittest.TestCase):
     """Parsing puro de pacotes, sem socket ou thread."""
 
     def test_comma_decimal_fallback(self):
@@ -37,12 +38,26 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
             '{"fps_app":3,"fps_app_min":1,"ft_app":603,68,'
             '"fps_out":3,"fps_out_min":1,"ft_out":603,68,"fg_active":false}'
         )
-        telemetry = VulkanFrameMonitor.parse_packet(raw)
+        telemetry = VulkanFrameProvider.parse_packet(raw)
         self.assertEqual(telemetry.fps_app, 3)
         self.assertAlmostEqual(telemetry.ft_app, 603.68, places=2)
         self.assertEqual(telemetry.fps_out, 3)
         self.assertAlmostEqual(telemetry.ft_out, 603.68, places=2)
         self.assertFalse(telemetry.fg_active)
+
+    def test_frame_times_rounded_to_two_places(self):
+        telemetry = VulkanFrameProvider.parse_packet(
+            json.dumps({
+                "fps_app": 60,
+                "ft_app": 16.6667,
+                "fps_out": 120,
+                "ft_out": 8.3333,
+                "fg_active": True,
+            })
+        )
+        self.assertEqual(telemetry.ft_app, 16.67)
+        self.assertEqual(telemetry.ft_out, 8.33)
+        self.assertIs(telemetry.fg_active, True)
 
     def test_normal_rendering(self):
         # 60 FPS in and 60 FPS out, fg_active=false
@@ -55,7 +70,7 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
             "ft_out": 16.66,
             "fg_active": False,
         }
-        telemetry = VulkanFrameMonitor.parse_packet(json.dumps(payload))
+        telemetry = VulkanFrameProvider.parse_packet(json.dumps(payload))
         self.assertEqual(telemetry.fps_app, 60)
         self.assertEqual(telemetry.fps_out, 60)
         self.assertFalse(telemetry.fg_active)
@@ -71,7 +86,7 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
             "ft_out": 25.00,
             "fg_active": False,
         }
-        telemetry = VulkanFrameMonitor.parse_packet(json.dumps(drop))
+        telemetry = VulkanFrameProvider.parse_packet(json.dumps(drop))
         self.assertEqual(telemetry.fps_app, 40)
         self.assertEqual(telemetry.fps_out, 40)
         self.assertFalse(telemetry.fg_active)
@@ -86,7 +101,7 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
             "ft_out": 7.14,
             "fg_active": False,
         }
-        telemetry = VulkanFrameMonitor.parse_packet(json.dumps(jump))
+        telemetry = VulkanFrameProvider.parse_packet(json.dumps(jump))
         self.assertEqual(telemetry.fps_app, 140)
         self.assertEqual(telemetry.fps_out, 140)
         self.assertFalse(telemetry.fg_active)
@@ -102,19 +117,19 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
             "ft_out": 8.33,
             "fg_active": True,
         }
-        telemetry = VulkanFrameMonitor.parse_packet(json.dumps(payload))
+        telemetry = VulkanFrameProvider.parse_packet(json.dumps(payload))
         self.assertEqual(telemetry.fps_app, 60)
         self.assertEqual(telemetry.fps_out, 120)
         self.assertTrue(telemetry.fg_active)
 
     def test_fallback_fg_detection(self):
         # fg_active ausente: cálculo de fallback
-        telemetry = VulkanFrameMonitor.parse_packet(
+        telemetry = VulkanFrameProvider.parse_packet(
             json.dumps({"fps_app": 60, "fps_out": 60})
         )
         self.assertFalse(telemetry.fg_active)
 
-        telemetry = VulkanFrameMonitor.parse_packet(
+        telemetry = VulkanFrameProvider.parse_packet(
             json.dumps({"fps_app": 60, "fps_out": 120})
         )
         self.assertTrue(telemetry.fg_active)
@@ -130,14 +145,14 @@ class TestVulkanFrameMonitorParsing(unittest.TestCase):
         self.assertFalse(default_frame.fg_active)
 
         # Campos omitidos resultam em 0
-        telemetry = VulkanFrameMonitor.parse_packet(
+        telemetry = VulkanFrameProvider.parse_packet(
             json.dumps({"fps_app": 60, "fps_out": 60})
         )
         self.assertEqual(telemetry.fps_app_min, 0)
         self.assertEqual(telemetry.fps_out_min, 0)
 
         # Valores negativos legados (ex.: -1) normalizados para 0
-        telemetry = VulkanFrameMonitor.parse_packet(
+        telemetry = VulkanFrameProvider.parse_packet(
             json.dumps({
                 "fps_app": 60,
                 "fps_app_min": -1,
@@ -156,19 +171,19 @@ class TestVulkanComponentMonitor(unittest.TestCase):
 
     def setUp(self):
         self.monitor = None
-        self.slot = None
+        self.component = None
         self.sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def tearDown(self):
-        if self.slot is not None:
-            self.slot.stop()
+        if self.component is not None:
+            self.component.stop()
         self.sender.close()
 
-    def _start_slot(self, idle_timeout=2.0):
-        self.monitor = VulkanFrameMonitor(port=self.PORT)
-        self.slot = ComponentMonitor.listening("frame", self.monitor, idle_timeout=idle_timeout)
-        self.slot.start()
-        return self.slot
+    def _start_component(self, idle_timeout=2.0):
+        self.monitor = VulkanFrameProvider(port=self.PORT)
+        self.component = ComponentMonitor.listening("frame", self.monitor, idle_timeout=idle_timeout)
+        self.component.start()
+        return self.component
 
     def _send(self, payload):
         self.sender.sendto(
@@ -179,14 +194,14 @@ class TestVulkanComponentMonitor(unittest.TestCase):
         deadline = time.monotonic() + timeout
         last = None
         while time.monotonic() < deadline:
-            last = self.slot.get_telemetry()
+            last = self.component.get_telemetry()
             if predicate(last):
                 return last
             time.sleep(0.01)
         self.fail(f"telemetry condition not met within {timeout}s; last={last!r}")
 
     def test_udp_reception(self):
-        self._start_slot()
+        self._start_component()
         self._send({
             "fps_app": 60,
             "fps_app_min": 50,
@@ -206,24 +221,24 @@ class TestVulkanComponentMonitor(unittest.TestCase):
         self.assertEqual(set(telemetry), TELEMETRY_KEYS)
 
     def test_idle_timeout_returns_zero_payload_without_warning(self):
-        self._start_slot(idle_timeout=0.15)
+        self._start_component(idle_timeout=0.15)
         self._send({"fps_app": 60, "fps_out": 60, "fg_active": False})
         self._wait_telemetry(lambda t: t["fps_app"] == 60)
 
-        with self.assertNoLogs("hardware_monitor.slots", level=logging.WARNING):
+        with self.assertNoLogs("hardware_monitor.component_monitor", level=logging.WARNING):
             time.sleep(0.25)
             self.assertEqual(
-                self.slot.get_telemetry(), self.monitor.zero_payload()
+                self.component.get_telemetry(), asdict(FrameTelemetry())
             )
 
     def test_concurrent_updates_and_reads(self):
-        self._start_slot()
+        self._start_component()
         errors = []
 
         def reader():
             try:
                 for _ in range(50):
-                    telemetry = self.slot.get_telemetry()
+                    telemetry = self.component.get_telemetry()
                     self.assertEqual(set(telemetry), TELEMETRY_KEYS)
                     self.assertIsInstance(telemetry["fps_app"], int)
                     self.assertIsInstance(telemetry["fg_active"], bool)
@@ -255,9 +270,9 @@ class TestVulkanEnvConfig(unittest.TestCase):
     def test_hardware_monitor_default_provider(self):
         hw_mon = HardwareMonitor(DaemonConfig())
         try:
-            slot = hw_mon.slots["frame"]
-            self.assertIsInstance(slot, ComponentMonitor)
-            self.assertIsInstance(slot.provider, VulkanFrameMonitor)
+            component = hw_mon.components["frame"]
+            self.assertIsInstance(component, ComponentMonitor)
+            self.assertIsInstance(component.provider, VulkanFrameProvider)
         finally:
             hw_mon.stop()
 
@@ -265,7 +280,7 @@ class TestVulkanEnvConfig(unittest.TestCase):
         with mock.patch.dict(
             os.environ, {"MONTRICS_LAYER_PORT": "19891"}, clear=False
         ):
-            mon = VulkanFrameMonitor()
+            mon = VulkanFrameProvider()
             try:
                 self.assertEqual(mon.port, 19891)
                 # Sem thread nem socket na instanciação
