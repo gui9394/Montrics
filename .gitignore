@@ -6,6 +6,7 @@ __pycache__/
 # C / C++ build artifacts
 *.o
 *.obj
+*.so
 
 # Environments and caches
 .venv/

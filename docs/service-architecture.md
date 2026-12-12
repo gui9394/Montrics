@@ -32,19 +32,19 @@ flowchart TB
 
   subgraph FACT["Factories de providers"]
     FAC["build_cpu_provider · build_memory_provider<br/>build_network_provider · build_gpu_provider"]
-    GPUFAC["gpu/factory.py: SO → vendor PCI → implementação<br/>AMD 0x1002 → AmdLinuxGpuDevice"]
-    FALL["SO não-Linux → NullTelemetryProvider<br/>zeros do schema"]
+    GPUFAC["gpu/factory.py: SO → vendor PCI → implementação<br/>AMD 0x1002 → AmdLinuxGpuProvider"]
+    FALL["SO não-Linux → provedor nulo (TelemetryProvider) + WARNING"]
     FAC --> GPUFAC
     FAC --> FALL
   end
 
-  subgraph PROV["TelemetryProvider — open() · acquire() · close() · telemetry_type"]
+  subgraph PROV["TelemetryProvider — open() · read() · close() · schema()"]
     PCPU["LinuxCpuProvider<br/>use, clock, temp"]
     PMEM["LinuxMemoryProvider<br/>use, swap"]
-    PGPU["AmdLinuxGpuDevice (AMD)<br/>gpu_id PCI fixo · use, clock, temp, vram_use, vram_shared"]
+    PGPU["AmdLinuxGpuProvider (AMD)<br/>gpu_id PCI fixo · use, clock, temp, vram_use, vram_shared"]
     PNET["LinuxNetworkProvider<br/>down, up"]
     PVK["FrameProvider → VulkanFrameProvider<br/>fps_app(_min), ft_app, fps_out(_min), ft_out, fg_active"]
-    PNULL["NullTelemetryProvider<br/>fallback"]
+    PNULL["TelemetryProvider nulo<br/>schema zerado"]
   end
 
   subgraph SER["SerialDeviceThread"]
@@ -68,12 +68,12 @@ flowchart TB
   GPUFAC -->|"vendor 0x1002"| PGPU
   FALL --> PNULL
 
-  CM -->|"acquire() em loop"| PCPU
-  CM -->|"acquire() em loop"| PMEM
-  CM -->|"acquire() em loop"| PGPU
-  CM -->|"acquire() em loop"| PNET
-  CM -->|"acquire() em loop"| PVK
-  CM -->|"acquire() em loop"| PNULL
+  CM -->|"read() em loop"| PCPU
+  CM -->|"read() em loop"| PMEM
+  CM -->|"read() em loop"| PGPU
+  CM -->|"read() em loop"| PNET
+  CM -->|"read() em loop"| PVK
+  CM -->|"read() em loop"| PNULL
 
   OS --> PCPU
   OS --> PMEM
@@ -100,9 +100,9 @@ flowchart TB
 | `HardwareMonitor` | `service/hardware_monitor/hardware_monitor.py` | Ciclo de vida dos componentes em `HardwareMonitor.components` e agregação por `monitor_id` |
 | `ComponentRegistry` | `service/hardware_monitor/hardware_monitor.py` | Resolver `type` (`cpu`, `memory`, `gpu`, `network`, `vulkan_frame`) → builder via `create_component` |
 | `ComponentMonitor` | `service/hardware_monitor/component_monitor.py` | Thread, single-flight, expiração e publicação thread-safe |
-| `TelemetryProvider` | `service/hardware_monitor/base.py` | Contrato `open`/`acquire`/`close` + `telemetry_type`; `NullTelemetryProvider` como fallback (zeros do schema) |
-| Factories de providers | `service/hardware_monitor/cpu/core.py`, `memory/core.py`, `network/core.py`, `gpu/factory.py` | `build_cpu_provider`, `build_memory_provider`, `build_network_provider`, `build_gpu_provider` (gpu: SO → vendor PCI → implementação); SO não-Linux → `NullTelemetryProvider` |
-| Providers diretos | `service/hardware_monitor/cpu/linux.py`, `memory/linux.py`, `network/linux.py`, `gpu/linux_amd.py`, `frame/core.py`, `frame/vulkan_layer.py` | `LinuxCpuProvider`, `LinuxMemoryProvider`, `LinuxNetworkProvider`, `AmdLinuxGpuDevice`, `FrameProvider` → `VulkanFrameProvider` |
+| `TelemetryProvider` | `service/hardware_monitor/base.py` | Contrato `open`/`read`/`close` + `schema()`; a instância direta `TelemetryProvider(<Dataclass>)` é o provedor nulo (schema zerado) |
+| Factories de providers | `service/hardware_monitor/cpu/core.py`, `memory/core.py`, `network/core.py`, `gpu/factory.py` | `build_cpu_provider`, `build_memory_provider`, `build_network_provider`, `build_gpu_provider` (gpu: SO → vendor PCI → implementação); SO não-Linux degrada com log (WARNING) + provedor nulo |
+| Providers diretos | `service/hardware_monitor/cpu/linux.py`, `memory/linux.py`, `network/linux.py`, `gpu/linux_amd.py`, `frame/core.py`, `frame/vulkan_layer.py` | `LinuxCpuProvider`, `LinuxMemoryProvider`, `LinuxNetworkProvider`, `AmdLinuxGpuProvider`, `FrameProvider` → `VulkanFrameProvider` |
 | `SerialDevice` | `service/device/serial_device.py` | Handshake, layout e envio periódico MessagePack |
 | Conversores | `service/device/image_converter.py`, `font_converter.py` | Assets → buffers nativos LVGL |
 
@@ -117,8 +117,8 @@ flowchart TB
 
 - **Três eixos de concorrência:** thread principal (sinais), uma thread `ComponentMonitor[<id>]` por monitor e `SerialDeviceThread`.
 - **Fluxo é pull no serial, push nos providers:** cada componente atualiza seu snapshot; apenas `SerialDevice` puxa o agregado, no ritmo de `device.poll_interval`.
-- **`None` não é erro:** em `acquire()`, significa "sem amostra nesta tentativa" (timeout UDP) e não atualiza `last_ok`. É o que separa inatividade de jogo de monitor travado.
+- **`None` não é erro:** em `read()`, significa "sem amostra nesta tentativa" (timeout UDP) e não atualiza `last_ok`. É o que separa inatividade de jogo de monitor travado.
 - **Limite de payload:** só o layout tem guarda explícita (`MAX_FIRMWARE_RX_BYTES = 49152`); frames de telemetria são pequenos por construção.
 - **Tipos de config × ids padrão:** os tipos são `cpu`, `memory`, `gpu`, `network`, `vulkan_frame`; os ids padrão continuam `cpu`, `ram`, `gpu`, `net`, `frame` — payload e layouts `net.*`/`gpu.*` inalterados.
-- **GPU sem descoberta:** `gpu_id` é o PCI fixo configurado (vendor `0x1002` = AMD em `AmdLinuxGpuDevice`), sem descoberta; `gpu_id` vazio → `NullTelemetryProvider` (zeros) + WARNING.
-- **Falha de hardware é fatal no boot:** `gpu_id` inválido/inexistente ou vendor sem implementação levanta `ValueError`, e `HardwareMonitor` para os componentes já criados antes de repropagar.
+- **GPU sem descoberta:** `gpu_id` é o PCI fixo configurado (vendor `0x1002` = AMD em `AmdLinuxGpuProvider`), sem descoberta; `gpu_id` vazio → provedor nulo (`TelemetryProvider`, schema zerado) + WARNING (degradação não fatal).
+- **Degradação não fatal de hardware:** PCI (`gpu_id`) inválido → ERROR + provedor nulo; vendor sem suporte → WARNING + provedor nulo; em todos os casos o monitor reporta `_status:false`.

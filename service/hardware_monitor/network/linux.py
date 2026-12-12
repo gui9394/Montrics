@@ -16,9 +16,9 @@ class LinuxNetworkProvider(TelemetryProvider):
     Measures only the interfaces configured in `interfaces`.
     """
 
-    telemetry_type = NetworkTelemetry
 
     def __init__(self, interfaces: Optional[Sequence[str]] = None):
+        super().__init__(NetworkTelemetry)
         self.interfaces: List[str] = list(
             dict.fromkeys(iface.strip() for iface in (interfaces or []) if iface and iface.strip())
         )
@@ -59,7 +59,7 @@ class LinuxNetworkProvider(TelemetryProvider):
         else:
             logger.info("Initialized LinuxNetworkProvider for interfaces: %s", self.interfaces)
 
-    def acquire(self) -> NetworkTelemetry:
+    def read(self) -> NetworkTelemetry:
         if not self.interfaces:
             return NetworkTelemetry()
 

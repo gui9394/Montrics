@@ -16,27 +16,25 @@ class _FakeTelemetry:
 
 
 class _FakeProvider(TelemetryProvider):
-    telemetry_type = _FakeTelemetry
-
     def __init__(self, value: int):
+        super().__init__(_FakeTelemetry)
         self.value = value
         self.calls = 0
 
-    def acquire(self) -> Optional[_FakeTelemetry]:
+    def read(self) -> Optional[_FakeTelemetry]:
         self.calls += 1
         return _FakeTelemetry(use=self.value)
 
 
 class _BlockingProvider(TelemetryProvider):
-    telemetry_type = _FakeTelemetry
-
     def __init__(self, unblock_event: threading.Event):
+        super().__init__(_FakeTelemetry)
         self.unblock_event = unblock_event
         self.active_calls = 0
         self.max_concurrent_calls = 0
         self._guard = threading.Lock()
 
-    def acquire(self) -> Optional[_FakeTelemetry]:
+    def read(self) -> Optional[_FakeTelemetry]:
         with self._guard:
             self.active_calls += 1
             self.max_concurrent_calls = max(self.max_concurrent_calls, self.active_calls)
@@ -125,12 +123,11 @@ def test_component_registry_builds_multiple_instances_with_distinct_ids():
 class _FakeListenerProvider(TelemetryProvider):
     """Provedor de eventos controlável para exercitar `ComponentMonitor`."""
 
-    telemetry_type = _FakeTelemetry
-
     def __init__(
         self,
         gate: Optional[threading.Event] = None,
     ):
+        super().__init__(_FakeTelemetry)
         self._queue: "queue.Queue[_FakeTelemetry]" = queue.Queue()
         self._lock = threading.Lock()
         self._gate = gate
@@ -162,7 +159,7 @@ class _FakeListenerProvider(TelemetryProvider):
         with self._lock:
             self._raise_when_closed = True
 
-    def acquire(self) -> Optional[_FakeTelemetry]:
+    def read(self) -> Optional[_FakeTelemetry]:
         with self._lock:
             self.receive_calls += 1
             exc, self._raise_next = self._raise_next, None
@@ -273,7 +270,7 @@ def test_listener_component_request_stop_does_not_join():
     assert not thread.is_alive()
 
 
-def test_listener_component_acquire_exception_logs_error_and_keeps_running(caplog):
+def test_listener_component_read_exception_logs_error_and_keeps_running(caplog):
     provider = _FakeListenerProvider()
     provider.fail_next(RuntimeError("boom"))
     component = ComponentMonitor.listening("listener-error", provider)
@@ -288,7 +285,7 @@ def test_listener_component_acquire_exception_logs_error_and_keeps_running(caplo
             for r in caplog.records
             if r.name == "hardware_monitor.component_monitor"
             and r.levelno == logging.ERROR
-            and "Error acquiring telemetry" in r.getMessage()
+            and "Error reading telemetry" in r.getMessage()
         ]
         assert len(errors) == 1
         assert component._thread is not None and component._thread.is_alive()
@@ -381,3 +378,67 @@ def test_component_monitor_restart_reopens_provider_and_clears_state():
         assert provider.closed == 2
     finally:
         component.stop()
+
+
+def test_component_snapshot_reports_cold_start_as_unavailable():
+    component = ComponentMonitor.polling(
+        "snapshot-cold", _FakeProvider(5), poll_interval=0.02, stale_timeout=1.0
+    )
+
+    assert component.get_snapshot() == ({"use": 0}, False)
+    assert component.get_telemetry() == {"use": 0}
+
+
+def test_component_snapshot_reports_valid_sample_as_available():
+    component = ComponentMonitor.polling(
+        "snapshot-warm", _FakeProvider(42), poll_interval=0.02, stale_timeout=1.0
+    )
+    try:
+        component.start()
+        assert _wait_until(lambda: component.get_snapshot() == ({"use": 42}, True))
+        assert component.get_telemetry() == {"use": 42}
+    finally:
+        component.stop()
+
+
+def test_component_snapshot_expires_silently_to_zero_and_unavailable(caplog):
+    provider = _FakeListenerProvider()
+    component = ComponentMonitor.listening("snapshot-expiry", provider, idle_timeout=0.1)
+    try:
+        with caplog.at_level(logging.INFO, logger="hardware_monitor.component_monitor"):
+            component.start()
+            provider.push(_FakeTelemetry(use=9))
+            assert _wait_until(lambda: component.get_snapshot() == ({"use": 9}, True))
+            assert _wait_until(
+                lambda: component.get_snapshot() == ({"use": 0}, False), timeout=1.0
+            )
+        warnings = [
+            r
+            for r in caplog.records
+            if r.name == "hardware_monitor.component_monitor" and r.levelno >= logging.WARNING
+        ]
+        assert warnings == []
+    finally:
+        component.stop()
+
+
+def test_hardware_monitor_snapshot_reports_availability_per_component():
+    idle_provider = _FakeListenerProvider()
+    active_provider = _FakeListenerProvider()
+    components = {
+        "idle": ComponentMonitor.listening("idle", idle_provider),
+        "active": ComponentMonitor.listening("active", active_provider),
+    }
+    hw = HardwareMonitor(DaemonConfig(), components=components)
+    try:
+        hw.start()
+        active_provider.push(_FakeTelemetry(use=17))
+        assert _wait_until(
+            lambda: hw.snapshot()[1] == {"idle": False, "active": True}
+        )
+        payload, available = hw.snapshot()
+        assert available == {"idle": False, "active": True}
+        assert payload == {"idle": {"use": 0}, "active": {"use": 17}}
+        assert hw.get_telemetry() == payload
+    finally:
+        hw.stop()

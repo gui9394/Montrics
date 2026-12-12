@@ -332,7 +332,7 @@ class LayoutRenderer:
         fps_out_min = fps_app_min * 2 if fg_active else fps_app_min
         ft_out = round(1000.0 / fps_out, 2)
 
-        return {
+        payload = {
             "type": "data",
             "cpu": {"use": 45, "clock": 4200, "temp": 62},
             "ram": {"use": 8602, "swap": 512},
@@ -348,6 +348,8 @@ class LayoutRenderer:
             },
             "net": {"down": 5120, "up": 1024},
         }
+        payload["_status"] = {monitor_id: True for monitor_id in payload if monitor_id != "type"}
+        return payload
 
     def _find_font_file(self, src: str) -> Optional[str]:
         """Procura o arquivo TTF/OTF em pastas relativas ao layout ou conhecidas do projeto/sistema."""

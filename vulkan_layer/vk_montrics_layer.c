@@ -56,6 +56,9 @@ static void log_msg(const char *format, ...)
 }
 
 #define MAX_SAMPLE_FRAMES 4096
+// Intervalo entre presents/acquires acima deste limiar é tratado como descontinuidade
+// (alt-tab, pause, apresentador esporádico) e reinicia a janela de medição.
+#define IDLE_GAP_RESET_MS 250.0
 
 static pthread_mutex_t g_telemetry_mutex = PTHREAD_MUTEX_INITIALIZER;
 
@@ -204,7 +207,7 @@ static void record_app_frame()
     {
         double dt = (current_time.tv_sec - last_app_instant.tv_sec) +
                     (current_time.tv_nsec - last_app_instant.tv_nsec) / 1e9;
-        if (dt > 0.0)
+        if (dt > 0.0 && dt <= IDLE_GAP_RESET_MS / 1000.0)
         {
             current_ft_app = dt * 1000.0;
             if (app_ft_sample_count < MAX_SAMPLE_FRAMES)
@@ -260,7 +263,17 @@ VKAPI_ATTR VkResult VKAPI_CALL my_vkQueuePresentKHR(VkQueue queue, const VkPrese
     {
         double dt = (current_time.tv_sec - last_out_instant.tv_sec) +
                     (current_time.tv_nsec - last_out_instant.tv_nsec) / 1e9;
-        if (dt > 0.0)
+        if (dt > IDLE_GAP_RESET_MS / 1000.0)
+        {
+            // Descontinuidade: descarta a janela corrente em vez de derivar fps/frametime
+            // do tempo ocioso. O present atual inicia uma nova janela.
+            window_start_time = current_time;
+            window_app_frames = 0;
+            window_out_frames = 0;
+            app_ft_sample_count = 0;
+            out_ft_sample_count = 0;
+        }
+        else if (dt > 0.0)
         {
             current_ft_out = dt * 1000.0;
             if (out_ft_sample_count < MAX_SAMPLE_FRAMES)

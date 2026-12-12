@@ -24,6 +24,7 @@ class VulkanFrameProvider(FrameProvider):
     """
 
     def __init__(self, port: Optional[int] = None):
+        super().__init__()
         if port is not None:
             self.port = int(port)
         else:

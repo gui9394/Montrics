@@ -113,7 +113,7 @@ def load_layout_payload(layout_file: str) -> dict:
 data_counter = 0
 
 
-def generate_telemetry_data():
+def generate_telemetry_data(offline_ids=(), include_status=True):
     global data_counter
     data_counter += 1
     
@@ -136,7 +136,7 @@ def generate_telemetry_data():
     c_clk = random.randint(3800, 4400)
     g_clk = random.randint(2100, 2450)
 
-    return {
+    payload = {
         "type": "data",
         "cpu": {
             "use": random.randint(40, 85),
@@ -168,6 +168,14 @@ def generate_telemetry_data():
             "up": random.randint(256, 4096),
         },
     }
+    if include_status:
+        offline = set(offline_ids)
+        payload["_status"] = {
+            monitor_id: monitor_id not in offline
+            for monitor_id in payload
+            if monitor_id != "type"
+        }
+    return payload
 
 
 def main():
@@ -180,6 +188,18 @@ def main():
         "-r",
         choices=["landscape", "landscape_inverted", "portrait", "portrait_inverted"],
         help="Configurar rotação da tela ('landscape', 'landscape_inverted', 'portrait', 'portrait_inverted')",
+    )
+    parser.add_argument(
+        "--offline",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Marca o monitor ID como indisponível em _status (pode repetir)",
+    )
+    parser.add_argument(
+        "--no-status",
+        action="store_true",
+        help="Omite _status do pacote data (simula daemon antigo)",
     )
     args = parser.parse_args()
 
@@ -246,7 +266,7 @@ def main():
         
         # 5. Loop contínuo de telemetria binária
         while True:
-            data = generate_telemetry_data()
+            data = generate_telemetry_data(args.offline, include_status=not args.no_status)
             frame = encode_frame(data)
             ser.write(frame)
 

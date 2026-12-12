@@ -81,13 +81,13 @@ class LinuxCpuProvider(TelemetryProvider):
     so concurrent socket instances never share mutable global state.
     """
 
-    telemetry_type = CpuTelemetry
 
     def __init__(
         self,
         socket_id: int = 0,
         cpu_sysfs_root: str = "/sys/devices/system/cpu",
     ):
+        super().__init__(CpuTelemetry)
         self.socket_id = int(socket_id)
         self.cpu_sysfs_root = cpu_sysfs_root
         self._cpu_indices: Optional[List[int]] = discover_socket_cpus(
@@ -284,7 +284,7 @@ class LinuxCpuProvider(TelemetryProvider):
 
         return 0
 
-    def acquire(self) -> CpuTelemetry:
+    def read(self) -> CpuTelemetry:
         return CpuTelemetry(
             use=self._get_cpu_use(),
             clock=int(self._get_cpu_clock()),

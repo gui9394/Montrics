@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Dict
 
 MONITOR_ID_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-RESERVED_MONITOR_IDS = frozenset({"type"})
+RESERVED_MONITOR_IDS = frozenset({"type", "_status"})
 SUPPORTED_MONITOR_TYPES = frozenset({"cpu", "memory", "gpu", "network", "vulkan_frame"})
 
 

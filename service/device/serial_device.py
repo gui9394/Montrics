@@ -149,9 +149,12 @@ class SerialDevice:
             except Exception:
                 logger.error("Error closing serial port", exc_info=True)
 
-    def _format_telemetry_payload(self, telemetry_map: Dict[str, Any]) -> Dict[str, Any]:
-        payload: Dict[str, Any] = dict(telemetry_map)
+    def _format_telemetry_payload(
+        self, monitors: Dict[str, Dict[str, Any]], status: Dict[str, bool]
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = dict(monitors)
         payload["type"] = "data"
+        payload["_status"] = status
         return payload
 
     def _connect_to_device(self) -> bool:
@@ -315,9 +318,9 @@ class SerialDevice:
 
             if self.serial_port and self.serial_port.is_open:
                 try:
-                    raw_telemetry = self.data_provider.get_telemetry()
-                    if raw_telemetry:
-                        payload_dict = self._format_telemetry_payload(raw_telemetry)
+                    monitors, status = self.data_provider.snapshot()
+                    if monitors:
+                        payload_dict = self._format_telemetry_payload(monitors, status)
                         frame = encode_frame(payload_dict)
                         logger.debug("Writing telemetry frame to serial (%d bytes)", len(frame))
                         self.serial_port.write(frame)

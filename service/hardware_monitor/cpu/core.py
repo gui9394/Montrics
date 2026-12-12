@@ -1,8 +1,10 @@
+import logging
 import sys
 from dataclasses import dataclass
 
-from ..base import NullTelemetryProvider, TelemetryProvider
+from ..base import TelemetryProvider
 
+logger = logging.getLogger("hardware_monitor.cpu.core")
 
 @dataclass
 class CpuTelemetry:
@@ -18,9 +20,14 @@ class CpuTelemetry:
     temp: int = 0
 
 
-def build_cpu_provider(socket_id: int = 0) -> TelemetryProvider:
+def build_cpu_provider(socket_id: int = 0, monitor_id: str = "") -> TelemetryProvider:
     if sys.platform.startswith("linux"):
         from .linux import LinuxCpuProvider
 
         return LinuxCpuProvider(socket_id=socket_id)
-    return NullTelemetryProvider(CpuTelemetry)
+    logger.warning(
+        "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
+        monitor_id,
+        sys.platform,
+    )
+    return TelemetryProvider(CpuTelemetry)

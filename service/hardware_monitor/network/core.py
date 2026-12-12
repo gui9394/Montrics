@@ -1,9 +1,11 @@
+import logging
 import sys
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
-from ..base import NullTelemetryProvider, TelemetryProvider
+from ..base import TelemetryProvider
 
+logger = logging.getLogger("hardware_monitor.network.core")
 
 @dataclass
 class NetworkTelemetry:
@@ -20,9 +22,15 @@ class NetworkTelemetry:
 
 def build_network_provider(
     interfaces: Optional[Sequence[str]] = None,
+    monitor_id: str = "",
 ) -> TelemetryProvider:
     if sys.platform.startswith("linux"):
         from .linux import LinuxNetworkProvider
 
         return LinuxNetworkProvider(interfaces)
-    return NullTelemetryProvider(NetworkTelemetry)
+    logger.warning(
+        "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
+        monitor_id,
+        sys.platform,
+    )
+    return TelemetryProvider(NetworkTelemetry)

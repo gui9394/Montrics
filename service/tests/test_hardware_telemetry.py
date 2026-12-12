@@ -4,12 +4,12 @@ from unittest.mock import patch
 
 import pytest
 
-from hardware_monitor.base import NullTelemetryProvider
+from hardware_monitor.base import TelemetryProvider
 from hardware_monitor.cpu.core import CpuTelemetry, build_cpu_provider
 from hardware_monitor.cpu.linux import LinuxCpuProvider
 from hardware_monitor.gpu.core import GpuTelemetry
 from hardware_monitor.gpu.factory import build_gpu_provider
-from hardware_monitor.gpu.linux_amd import AmdLinuxGpuDevice
+from hardware_monitor.gpu.linux_amd import AmdLinuxGpuProvider
 from hardware_monitor.memory.core import MemoryTelemetry, build_memory_provider
 from hardware_monitor.memory.linux import LinuxMemoryProvider
 
@@ -33,7 +33,7 @@ def test_linux_memory_provider_collects_ram_and_swap():
         patch("hardware_monitor.memory.linux.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
     ):
         provider = LinuxMemoryProvider()
-        tel = provider.acquire()
+        tel = provider.read()
 
     assert tel.use == 8 * 1024
     assert tel.swap == 512
@@ -45,7 +45,7 @@ def test_memory_provider_collect_canonical_mb_and_payload():
         patch("hardware_monitor.memory.linux.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
     ):
         provider = build_memory_provider()
-        assert asdict(provider.acquire()) == {"use": 8192, "swap": 512}
+        assert asdict(provider.read()) == {"use": 8192, "swap": 512}
         assert asdict(MemoryTelemetry()) == {"use": 0, "swap": 0}
 
 
@@ -90,8 +90,8 @@ def test_linux_cpu_provider_isolates_multi_socket_telemetry(tmp_path):
         sock0 = LinuxCpuProvider(socket_id=0, cpu_sysfs_root=str(tmp_path))
         sock1 = LinuxCpuProvider(socket_id=1, cpu_sysfs_root=str(tmp_path))
 
-        tel0 = sock0.acquire()
-        tel1 = sock1.acquire()
+        tel0 = sock0.read()
+        tel1 = sock1.read()
 
     assert tel0.use == 50
     assert tel0.clock == 4100
@@ -105,7 +105,7 @@ def test_linux_cpu_provider_isolates_multi_socket_telemetry(tmp_path):
 def test_cpu_provider_payload():
     with patch("hardware_monitor.cpu.linux.psutil.cpu_times", return_value=[_cputime(0, 0, 100)]):
         provider = build_cpu_provider(socket_id=0)
-        assert asdict(provider.telemetry_type()) == {"use": 0, "clock": 0, "temp": 0}
+        assert provider.schema() == {"use": 0, "clock": 0, "temp": 0}
         assert asdict(CpuTelemetry()) == {"use": 0, "clock": 0, "temp": 0}
 
 
@@ -116,12 +116,12 @@ def test_amd_linux_gpu_separates_dedicated_vram_and_shared_gtt(tmp_path):
     (dev_dir / "mem_info_vram_used").write_text(str(4 * 1024**3), encoding="utf-8")
     (dev_dir / "mem_info_gtt_used").write_text(str(1 * 1024**3), encoding="utf-8")
 
-    gpu = AmdLinuxGpuDevice(
+    gpu = AmdLinuxGpuProvider(
         gpu_id="0000:03:00.0",
         device_dir=str(dev_dir),
         hwmon_dir=None,
     )
-    tel = gpu.acquire()
+    tel = gpu.read()
 
     assert tel.use == 64
     assert tel.vram_use == 4 * 1024
@@ -135,19 +135,19 @@ def test_gpu_provider_collect_and_payload(tmp_path):
     (dev_dir / "mem_info_vram_used").write_text(str(4 * 1024**3), encoding="utf-8")
     (dev_dir / "mem_info_gtt_used").write_text(str(1 * 1024**3), encoding="utf-8")
 
-    provider = AmdLinuxGpuDevice(
+    provider = AmdLinuxGpuProvider(
         gpu_id="0000:03:00.0",
         device_dir=str(dev_dir),
         hwmon_dir=None,
     )
-    assert asdict(provider.acquire()) == {
+    assert asdict(provider.read()) == {
         "use": 80,
         "clock": 0,
         "temp": 0,
         "vram_use": 4096,
         "vram_shared": 1024,
     }
-    assert asdict(provider.telemetry_type()) == {
+    assert provider.schema() == {
         "use": 0,
         "clock": 0,
         "temp": 0,
@@ -170,28 +170,34 @@ def test_build_gpu_provider_amd_collects_values(tmp_path):
     _make_gpu_sysfs(tmp_path)
 
     provider = build_gpu_provider("0000:03:00.0", sysfs_root=str(tmp_path))
-    tel = provider.acquire()
+    tel = provider.read()
 
     assert tel.use == 42
     assert tel.vram_use == 2 * 1024
     assert tel.vram_shared == 512
 
 
-def test_build_gpu_provider_unsupported_vendor_raises(tmp_path):
+def test_build_gpu_provider_unsupported_vendor_returns_null_provider(tmp_path):
     _make_gpu_sysfs(tmp_path, vendor="0x10de")
 
-    with pytest.raises(ValueError):
-        build_gpu_provider("0000:03:00.0", sysfs_root=str(tmp_path))
+    provider = build_gpu_provider("0000:03:00.0", sysfs_root=str(tmp_path))
+
+    assert type(provider) is TelemetryProvider
+    assert provider.schema() == asdict(GpuTelemetry())
+    assert provider.read() is None
 
 
 def test_build_gpu_provider_empty_id_returns_null_provider():
     provider = build_gpu_provider("")
 
-    assert isinstance(provider, NullTelemetryProvider)
-    assert provider.telemetry_type is GpuTelemetry
-    assert asdict(provider.acquire()) == asdict(GpuTelemetry())
+    assert type(provider) is TelemetryProvider
+    assert provider.schema() == asdict(GpuTelemetry())
+    assert provider.read() is None
 
 
-def test_build_gpu_provider_invalid_id_raises(tmp_path):
-    with pytest.raises(ValueError):
-        build_gpu_provider("invalid", sysfs_root=str(tmp_path))
+def test_build_gpu_provider_invalid_id_returns_null_provider(tmp_path):
+    provider = build_gpu_provider("invalid", sysfs_root=str(tmp_path))
+
+    assert type(provider) is TelemetryProvider
+    assert provider.schema() == asdict(GpuTelemetry())
+    assert provider.read() is None

@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from config.models import DaemonConfig, HardwareConfig
 
@@ -23,7 +23,7 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
         socket_id = int(cfg.get("socket_id", 0))
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=build_cpu_provider(socket_id=socket_id),
+            provider=build_cpu_provider(socket_id=socket_id, monitor_id=monitor_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -31,7 +31,7 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
     def _build_memory(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=build_memory_provider(),
+            provider=build_memory_provider(monitor_id=monitor_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -40,7 +40,7 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
         gpu_id = str(cfg.get("gpu_id", "") or "")
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=build_gpu_provider(gpu_id=gpu_id),
+            provider=build_gpu_provider(gpu_id=gpu_id, monitor_id=monitor_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -49,7 +49,7 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
         interfaces = cfg.get("interfaces", [])
         return ComponentMonitor.polling(
             monitor_id=monitor_id,
-            provider=build_network_provider(interfaces=interfaces),
+            provider=build_network_provider(interfaces=interfaces, monitor_id=monitor_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
         )
@@ -120,12 +120,14 @@ class HardwareMonitor:
 
     def _build_components(self) -> Dict[str, ComponentMonitor]:
         created: Dict[str, ComponentMonitor] = {}
+        monitor_id = ""
         try:
             for monitor_id, mon_cfg in self.config.monitors.items():
                 created[monitor_id] = self.registry.create_component(
                     monitor_id, mon_cfg, self.config.hardware
                 )
         except Exception:
+            logger.error("Falha inesperada ao construir monitor '%s'", monitor_id, exc_info=True)
             for component in created.values():
                 component.stop()
             raise
@@ -147,8 +149,13 @@ class HardwareMonitor:
         for component in self.components.values():
             component.join(timeout=2.0)
 
+    def snapshot(self) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, bool]]:
+        """Retorna (payload por monitor, disponibilidade por monitor) em uma única passada."""
+        payload: Dict[str, Dict[str, Any]] = {}
+        available: Dict[str, bool] = {}
+        for monitor_id, component in self.components.items():
+            payload[monitor_id], available[monitor_id] = component.get_snapshot()
+        return payload, available
+
     def get_telemetry(self) -> Dict[str, Dict[str, Any]]:
-        return {
-            monitor_id: component.get_telemetry()
-            for monitor_id, component in self.components.items()
-        }
+        return self.snapshot()[0]

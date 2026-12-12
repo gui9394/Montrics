@@ -427,6 +427,28 @@ Como o protocolo serial envia unidades canônicas inteiras (`MHz`, `MB`, `°C`, 
 - **Widgets Comuns (`label`, `image`, `dot`, `bar`):** Quando a `condition` é falsa, a flag `LV_OBJ_FLAG_HIDDEN` é adicionada ao objeto, tornando-o completamente invisível sem quebrar o layout dos demais componentes.
 - **Séries de Gráfico (`series` dentro de `chart`):** Oculta a linha correspondente através de `lv_chart_hide_series`, permitindo gráficos adaptativos (por exemplo, exibindo a linha de Frame Generation apenas quando a tecnologia estiver ativa no jogo).
 
+### Disponibilidade de Monitor (`_status`)
+
+Todo pacote `data` traz a chave reservada `_status` no nível raiz, mapeando cada `id` de monitor para um booleano: `true` quando há amostra válida, `false` quando o monitor nunca coletou ou expirou (`stale_timeout`/`idle_timeout`). Os payloads dos monitores continuam canônicos (valores zerados quando indisponíveis), então `0` pode ser um valor real — a presença é decidida **somente** por `_status`.
+
+```yaml
+# Widget de valor: some quando o monitor está indisponível
+- id: gpu_temp_val
+  type: label
+  value: gpu.temp
+  condition: "_status.gpu"
+
+# Placeholder: aparece apenas quando o monitor está indisponível
+- id: gpu_temp_offline
+  type: label
+  text: "--"
+  condition: "_status.gpu <= 0"
+```
+
+- **Gráficos:** séries de um monitor indisponível recebem `LV_CHART_POINT_NONE`, gerando uma descontinuidade real na curva (sem plotar zero e sem congelar o eixo); a autoescala ignora esses pontos. `0` real continua sendo plotado quando `_status` é `true`.
+- **Limitação:** em série que soma monitores distintos (ex.: `"cpu.use + gpu.use"`), apenas o primeiro segmento da expressão decide o gap — evite misturar monitores numa mesma série.
+- **Reservado:** `_status` não pode ser usado como `id` de monitor em `config.yml`.
+
 ---
 
 ## 8. Chaves Padronizadas de Telemetria
@@ -500,6 +522,12 @@ python scripts/test_sender.py --layout ~/meu_tema/layout.yml --port /dev/ttyUSB0
 
 # Ou apontando para arquivo no repositório
 python scripts/test_sender.py --layout layouts/meu_layout_custom/layout.yml --port /dev/ttyUSB0
+
+# Simular monitor indisponível (_status false): gap nas séries e placeholders visíveis
+python scripts/test_sender.py --layout layouts/default_320x240/layout.yml --offline gpu
+
+# Simular daemon antigo (pacote sem _status): comportamento anterior preservado
+python scripts/test_sender.py --layout layouts/default_320x240/layout.yml --no-status
 ```
 
 ### 5. Configurar no Serviço Oficial

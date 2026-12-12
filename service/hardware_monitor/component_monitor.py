@@ -2,7 +2,7 @@ import logging
 import threading
 import time
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from .base import TelemetryProvider
 
@@ -34,10 +34,11 @@ class ComponentMonitor:
         self._stop_event = threading.Event()
         self._running = False
         self._thread: Optional[threading.Thread] = None
-        self._zero: Dict[str, Any] = asdict(provider.telemetry_type())
+        self._zero: Dict[str, Any] = provider.schema()
         self._latest_data: Dict[str, Any] = dict(self._zero)
         self._last_ok = time.monotonic()
         self._is_stale = False
+        self._has_sample = False
 
     @classmethod
     def polling(
@@ -107,12 +108,12 @@ class ComponentMonitor:
     def _loop(self) -> None:
         while self._running:
             try:
-                sample = self.provider.acquire()
+                sample = self.provider.read()
             except Exception:
                 if not self._running:
                     break
                 logger.error(
-                    "Error acquiring telemetry in monitor '%s'",
+                    "Error reading telemetry in monitor '%s'",
                     self.monitor_id,
                     exc_info=True,
                 )
@@ -124,23 +125,27 @@ class ComponentMonitor:
                 with self._lock:
                     self._latest_data = dict(data)
                     self._last_ok = time.monotonic()
+                    self._has_sample = True
             if self.policy.acquire_pause > 0 and self._stop_event.wait(
                 self.policy.acquire_pause
             ):
                 break
 
-    def get_telemetry(self) -> Dict[str, Any]:
+    def get_snapshot(self) -> Tuple[Dict[str, Any], bool]:
+        """Retorna (payload, disponível), com payload canônico zerado quando indisponível."""
         now = time.monotonic()
         with self._lock:
-            if now - self._last_ok > self.policy.expiry_timeout:
-                if self.policy.log_expiry and not self._is_stale:
+            expired = now - self._last_ok > self.policy.expiry_timeout
+            if expired or not self._has_sample:
+                if expired and not self._is_stale:
                     self._is_stale = True
-                    logger.warning(
-                        "Monitor '%s' exceeded expiry_timeout (%.2fs); returning zeroed metrics.",
-                        self.monitor_id,
-                        self.policy.expiry_timeout,
-                    )
-                return dict(self._zero)
+                    if self.policy.log_expiry:
+                        logger.warning(
+                            "Monitor '%s' exceeded expiry_timeout (%.2fs); returning zeroed metrics.",
+                            self.monitor_id,
+                            self.policy.expiry_timeout,
+                        )
+                return dict(self._zero), False
             if self._is_stale:
                 self._is_stale = False
                 if self.policy.log_expiry:
@@ -148,4 +153,7 @@ class ComponentMonitor:
                         "Monitor '%s' recovered and resumed telemetry.",
                         self.monitor_id,
                     )
-            return dict(self._latest_data)
+            return dict(self._latest_data), True
+
+    def get_telemetry(self) -> Dict[str, Any]:
+        return self.get_snapshot()[0]

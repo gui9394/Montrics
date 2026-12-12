@@ -66,7 +66,7 @@ def test_config_manager_invalid_yaml_falls_back_to_default(tmp_path):
     assert cfg.monitors == default_monitors()
 
 
-@pytest.mark.parametrize("bad_id", ["gpu.0", "type", "1cpu", "bad-id", ""])
+@pytest.mark.parametrize("bad_id", ["gpu.0", "type", "_status", "1cpu", "bad-id", ""])
 def test_daemon_config_rejects_invalid_or_reserved_monitor_id(bad_id, tmp_path):
     cfg_path = tmp_path / "config.yml"
     cfg_path.write_text(

@@ -4,7 +4,7 @@ import os
 import re
 from typing import Optional
 
-from .core import GpuDevice, GpuTelemetry
+from .core import GpuProvider, GpuTelemetry
 
 logger = logging.getLogger("hardware_monitor.gpu.linux.amd")
 
@@ -20,7 +20,7 @@ def _read_file(path: str, default: str = "") -> str:
         return default
 
 
-class AmdLinuxGpuDevice(GpuDevice):
+class AmdLinuxGpuProvider(GpuProvider):
     """
     Identified AMD GPU device reading directly from sysfs (amdgpu driver).
     """
@@ -135,7 +135,7 @@ class AmdLinuxGpuDevice(GpuDevice):
     def _get_vram_shared_bytes(self) -> int:
         return self._read_sysfs_bytes("mem_info_gtt_used")
 
-    def acquire(self) -> GpuTelemetry:
+    def read(self) -> GpuTelemetry:
         return GpuTelemetry(
             use=self._get_gpu_use(),
             clock=int(self._get_gpu_clock()),

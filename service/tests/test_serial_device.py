@@ -122,13 +122,74 @@ def test_serial_device_telemetry_payload():
         "wan": {"down": 5120, "up": 1024},
     }
 
-    payload = dev._format_telemetry_payload(telemetry_map)
+    payload = dev._format_telemetry_payload(
+        telemetry_map, {"cpu": True, "ram": True, "gpu0": False, "frame": True, "wan": True}
+    )
     assert payload["type"] == "data"
+    assert payload["_status"] == {"cpu": True, "ram": True, "gpu0": False, "frame": True, "wan": True}
     assert payload["cpu"] == telemetry_map["cpu"]
     assert payload["ram"] == telemetry_map["ram"]
     assert payload["gpu0"] == telemetry_map["gpu0"]
     assert payload["frame"] == telemetry_map["frame"]
     assert payload["wan"] == telemetry_map["wan"]
+
+
+class _FakeSnapshotProvider:
+    def __init__(self, monitors, status):
+        self._monitors = monitors
+        self._status = status
+
+    def snapshot(self):
+        return self._monitors, self._status
+
+
+class _FakeWriteSerial:
+    def __init__(self):
+        self.is_open = True
+        self.written = []
+
+    def write(self, frame):
+        self.written.append(bytes(frame))
+
+
+def test_run_loop_sends_data_packet_with_monitor_status():
+    monitors = {"cpu": {"use": 42, "temp": 55}, "gpu": {"use": 0}}
+    provider = _FakeSnapshotProvider(monitors, {"cpu": True, "gpu": False})
+    config = DaemonConfig()
+    dev = SerialDevice(provider, config)
+    fake_port = _FakeWriteSerial()
+    dev.serial_port = fake_port
+    dev.running = True
+
+    def _stop(_seconds):
+        dev.running = False
+
+    with patch("device.serial_device.time.sleep", side_effect=_stop):
+        dev._run_loop()
+
+    assert len(fake_port.written) == 1
+    decoded = decode_frame(_FakeByteSerial(fake_port.written[0]), timeout=0.5)
+    assert decoded["type"] == "data"
+    assert decoded["_status"] == {"cpu": True, "gpu": False}
+    assert decoded["cpu"] == monitors["cpu"]
+    assert decoded["gpu"] == monitors["gpu"]
+
+
+def test_run_loop_skips_frame_when_no_monitors_configured():
+    provider = _FakeSnapshotProvider({}, {})
+    config = DaemonConfig()
+    dev = SerialDevice(provider, config)
+    fake_port = _FakeWriteSerial()
+    dev.serial_port = fake_port
+    dev.running = True
+
+    def _stop(_seconds):
+        dev.running = False
+
+    with patch("device.serial_device.time.sleep", side_effect=_stop):
+        dev._run_loop()
+
+    assert fake_port.written == []
 
 
 class _FakeByteSerial:

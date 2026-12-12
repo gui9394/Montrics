@@ -20,6 +20,32 @@ static lv_coord_t normalize_chart_value(float val, float min_v, float max_v) {
     return (lv_coord_t)lroundf(t * (float)CHART_NORM_MAX);
 }
 
+// Copia o primeiro segmento de key (até o primeiro '.') sem alocar.
+// Retorna false se a chave for vazia ou não couber no buffer.
+static bool first_key_segment(const char* key, char* out, size_t cap) {
+    size_t i = 0;
+    while (key[i] != '\0' && key[i] != '.') {
+        if (i + 1 >= cap) return false;
+        out[i] = key[i];
+        i++;
+    }
+    out[i] = '\0';
+    return i > 0;
+}
+
+// true apenas quando o documento traz _status[<monitor>] booleano false.
+// _status ausente (daemon antigo) ou não-booleano mantém o comportamento atual.
+static bool telemetry_status_unavailable(const JsonDocument& doc, const DynamicBinding& bind) {
+    JsonVariantConst status = doc["_status"];
+    if (!status.is<JsonObjectConst>()) return false;
+
+    char segment[64];
+    if (!first_key_segment(bind.expr.key.c_str(), segment, sizeof(segment))) return false;
+
+    JsonVariantConst flag = status[segment];
+    return flag.is<bool>() && !flag.as<bool>();
+}
+
 static void compute_auto_scale(
     const ChartScaleTracker& ct,
     float obs_min,
@@ -182,6 +208,11 @@ void UIBinding_ApplyData(const JsonDocument& doc) {
             lv_label_set_text(bind.obj, text_buffer);
         }
         else if (bind.type == WIDGET_CHART_SERIES && bind.series != nullptr) {
+            if (telemetry_status_unavailable(doc, bind)) {
+                lv_chart_set_next_value(bind.obj, bind.series, LV_CHART_POINT_NONE);
+                continue;
+            }
+
             float num_val = 0.0f;
             if (bind.expr.is_logical) {
                 num_val = UI_EvaluateBool(bind.expr, doc) ? 1.0f : 0.0f;

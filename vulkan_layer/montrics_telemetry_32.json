@@ -7,8 +7,11 @@
         "api_version": "1.3.0",
         "implementation_version": "1",
         "description": "Montrics Telemetry Implicit Layer (32-bit)",
+        "enable_environment": {
+            "MONTRICS_LAYER_ENABLE": "1"
+        },
         "disable_environment": {
-            "DISABLE_VK_LAYER_MONTRICS": "1"
+            "MONTRICS_LAYER_DISABLE": "1"
         }
     }
 }

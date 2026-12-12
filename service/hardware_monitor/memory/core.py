@@ -1,8 +1,10 @@
+import logging
 import sys
 from dataclasses import dataclass
 
-from ..base import NullTelemetryProvider, TelemetryProvider
+from ..base import TelemetryProvider
 
+logger = logging.getLogger("hardware_monitor.memory.core")
 
 @dataclass
 class MemoryTelemetry:
@@ -16,9 +18,14 @@ class MemoryTelemetry:
     swap: int = 0
 
 
-def build_memory_provider() -> TelemetryProvider:
+def build_memory_provider(monitor_id: str = "") -> TelemetryProvider:
     if sys.platform.startswith("linux"):
         from .linux import LinuxMemoryProvider
 
         return LinuxMemoryProvider()
-    return NullTelemetryProvider(MemoryTelemetry)
+    logger.warning(
+        "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
+        monitor_id,
+        sys.platform,
+    )
+    return TelemetryProvider(MemoryTelemetry)

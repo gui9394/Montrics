@@ -31,9 +31,10 @@ class FrameTelemetry:
 class FrameProvider(TelemetryProvider):
     """Contrato de coleta de telemetria de framerate/frametime."""
 
-    telemetry_type = FrameTelemetry
+    def __init__(self) -> None:
+        super().__init__(FrameTelemetry)
 
-    def acquire(self) -> Optional[FrameTelemetry]:
+    def read(self) -> Optional[FrameTelemetry]:
         return self.receive_telemetry()
 
     @abstractmethod

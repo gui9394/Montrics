@@ -82,3 +82,27 @@ O repositório SHALL disponibilizar o layout autocontido `layouts/grid_6_320x240
 #### Scenario: Carregamento e prévia visual de grid_6_320x240
 - **WHEN** `scripts/preview_layout.py` renderiza `layouts/grid_6_320x240/layout.yml` com telemetria canônica aninhada (`ram.use`, `ram.swap`, `gpu.vram_use`, `gpu.vram_shared`, `cpu.*`, `gpu.*`, `net.*`, `frame.fps_out*`) e `SerialDevice.get_layout_payload()` gera o payload
 - **THEN** os 6 blocos (`CPU`, `RAM GB`, `NET Mbps`, `GPU`, `VRAM GB`, `FPS`) são exibidos em duas colunas alinhadas com títulos acima de gráficos uniformes (`40 px`) sem sobreposição e legendas `Now`/`Swp`, `Now`/`Shr`, `Dn`/`Up` (em `Mbps`, ex.: `41.9 Dn` e `8.4 Up`) e `Now`/`Min`, gerando previews dentro de `layouts/grid_6_320x240/` com frame serializado dentro de `49152` bytes, mantendo os layouts anteriores inalterados em `MB/s`
+
+### Requirement: Gap real para série de monitor indisponível
+
+Séries de `chart` e `chart_multi` cujo monitor esteja marcado como indisponível em `_status` SHALL receber `LV_CHART_POINT_NONE`, produzindo descontinuidade na curva, em vez de plotar zero ou congelar o eixo temporal. A autoescala SHALL ignorar pontos `NONE` e as séries de monitores disponíveis SHALL continuar plotando normalmente no mesmo pacote.
+
+#### Scenario: GPU expira e séries viram gap
+
+- **WHEN** `_status.gpu` é `false` e o pacote ainda traz `gpu` com valores zerados
+- **THEN** as séries vinculadas a `gpu.*` recebem `LV_CHART_POINT_NONE` e as demais séries do mesmo gráfico plotam seus valores normalmente
+
+#### Scenario: Autoescala ignora pontos de gap
+
+- **WHEN** um gráfico com `auto_scale: true` contém pontos `NONE` no histórico
+- **THEN** o cálculo de faixa considera apenas pontos efetivamente plotados, sem tratar o gap como zero
+
+#### Scenario: Recuperação após gap
+
+- **WHEN** `_status.gpu` volta a `true`
+- **THEN** as séries de `gpu` retomam a plotagem, mantendo o trecho anterior como descontinuidade visual
+
+#### Scenario: Zero real não é confundido com ausência
+
+- **WHEN** `_status.gpu` é `true` e `gpu.use` vale `0`
+- **THEN** a série plota `0` normalmente, sem gerar gap

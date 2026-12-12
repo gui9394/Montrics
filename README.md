@@ -178,6 +178,21 @@ cd vulkan_layer
 ```
 O script compilará a biblioteca de telemetria (64 e 32 bits) e a registrará nos diretórios de camadas implícitas do Vulkan (incluindo compatibilidade com jogos nativos e Steam Flatpak).
 
+#### Ativação opt-in da camada
+
+A camada Vulkan é **opt-in**: ela só é carregada quando `MONTRICS_LAYER_ENABLE=1` está definido no início do processo do jogo. Sem essa variável, o loader não a carrega e nenhum pacote de frame é emitido. Como a variável precisa existir na abertura do cliente/jogo, reinicie o Steam/launcher (e o jogo) após defini-la — defini-la com o processo já aberto não tem efeito.
+
+- **Steam Flatpak:** defina uma vez e reinicie o Steam:
+  ```bash
+  flatpak override --user --env=MONTRICS_LAYER_ENABLE=1 com.valvesoftware.Steam
+  ```
+- **Steam nativo/outros launchers:** use as launch options do Steam (`MONTRICS_LAYER_ENABLE=1 %command%`) ou, em `.desktop`/wrapper, `Exec=env MONTRICS_LAYER_ENABLE=1 ...`. Jogos fora de launcher: defina a variável no wrapper que inicia o jogo.
+- **Escape hatch por jogo:** `MONTRICS_LAYER_DISABLE=1 %command%` — qualquer valor não vazio desabilita a camada e tem precedência sobre o enable.
+
+O `install.sh` instala as duas cópias (host e Steam Flatpak) dos binários e manifestos de 64 e 32 bits nos diretórios de camadas implícitas do Vulkan.
+
+`MONTRICS_LAYER_DEBUG=1` (log de diagnóstico em `~/montrics_layer.log`) e `MONTRICS_LAYER_PORT` (porta UDP de destino dos pacotes da camada) continuam sendo configuração de runtime da camada, independentes da ativação opt-in.
+
 ---
 
 ### 3. Execução do Serviço do PC Host

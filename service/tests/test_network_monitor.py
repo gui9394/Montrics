@@ -15,7 +15,7 @@ def test_network_provider_warns_and_returns_zero_when_unconfigured(caplog):
     with patch("hardware_monitor.network.linux.psutil.net_io_counters", return_value=counters):
         with caplog.at_level("WARNING", logger="hardware_monitor.network.linux"):
             provider = LinuxNetworkProvider([])
-            tel = provider.acquire()
+            tel = provider.read()
 
     assert tel.down == 0
     assert tel.up == 0
@@ -42,14 +42,14 @@ def test_network_provider_sums_only_configured_interfaces_ignoring_virtual():
     with patch("hardware_monitor.network.linux.psutil.net_io_counters", side_effect=[t0, t1]), \
          patch("hardware_monitor.network.linux.time.monotonic", side_effect=[10.0, 12.0]):
         provider = build_network_provider(["enp4s0", "wlp5s0"])
-        collected = provider.acquire()
+        collected = provider.read()
 
     # Over 2.0s: rx delta = 307200 -> 153600 B/s = 150 KB/s; tx delta = 102400 -> 51200 B/s = 50 KB/s
     assert isinstance(collected, NetworkTelemetry)
     assert asdict(collected) == {"down": 150, "up": 50}
     assert collected.down == 150
     assert collected.up == 50
-    assert asdict(provider.telemetry_type()) == {"down": 0, "up": 0}
+    assert provider.schema() == {"down": 0, "up": 0}
 
 
 def test_network_provider_handles_counter_reset_and_missing_interface():
@@ -62,10 +62,10 @@ def test_network_provider_handles_counter_reset_and_missing_interface():
     with patch("hardware_monitor.network.linux.psutil.net_io_counters", side_effect=[t0, t1, t2, t3, t4]), \
          patch("hardware_monitor.network.linux.time.monotonic", side_effect=[0.0, 1.0, 2.0, 3.0, 4.0]):
         provider = LinuxNetworkProvider(["enp4s0"])
-        tel_reset = provider.acquire()
-        tel_missing = provider.acquire()
-        tel_rebaseline = provider.acquire()
-        tel_recovered = provider.acquire()
+        tel_reset = provider.read()
+        tel_missing = provider.read()
+        tel_rebaseline = provider.read()
+        tel_recovered = provider.read()
 
     assert tel_reset.down == 0
     assert tel_reset.up == 0

@@ -21,12 +21,12 @@ class GpuTelemetry:
     vram_shared: int = 0
 
 
-class GpuDevice(TelemetryProvider):
+class GpuProvider(TelemetryProvider):
     """
     Abstract base class representing an identified physical or virtual GPU device.
     """
 
-    telemetry_type = GpuTelemetry
 
     def __init__(self, gpu_id: str):
+        super().__init__(GpuTelemetry)
         self.gpu_id = gpu_id

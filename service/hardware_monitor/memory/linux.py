@@ -12,7 +12,9 @@ class LinuxMemoryProvider(TelemetryProvider):
     Linux memory telemetry provider reading RAM and Swap usage via psutil.
     """
 
-    telemetry_type = MemoryTelemetry
+    def __init__(self) -> None:
+        super().__init__(MemoryTelemetry)
+
 
     def _get_ram_bytes(self) -> int:
         try:
@@ -28,7 +30,7 @@ class LinuxMemoryProvider(TelemetryProvider):
             logger.error("Error reading swap memory from psutil", exc_info=True)
             return 0
 
-    def acquire(self) -> MemoryTelemetry:
+    def read(self) -> MemoryTelemetry:
         return MemoryTelemetry(
             use=round(self._get_ram_bytes() / (1024**2)),
             swap=round(self._get_ram_swap_bytes() / (1024**2)),
