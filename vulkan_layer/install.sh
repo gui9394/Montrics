@@ -6,6 +6,8 @@ cd "$SCRIPT_DIR"
 
 INSTALL_DIR="$HOME/.local/share/vulkan/implicit_layer.d"
 STEAM_FLATPAK_DIR="$HOME/.var/app/com.valvesoftware.Steam/.local/share/vulkan/implicit_layer.d"
+GL_BIN_DIR="$HOME/.local/bin"
+STEAM_FLATPAK_LOCAL="$HOME/.var/app/com.valvesoftware.Steam/.local"
 TOOLBOX_CONTAINER="${TOOLBOX_CONTAINER:-tbx-antigravity}"
 
 BUILD_ONLY=false
@@ -70,6 +72,23 @@ if [ ! -f "$SCRIPT_DIR/montrics_telemetry.so" ]; then
     exit 1
 fi
 
+for gl_artifact in montrics_gl.so montrics_gl_32.so montrics-gl; do
+    if [ ! -f "$SCRIPT_DIR/$gl_artifact" ]; then
+        echo "Erro: '$SCRIPT_DIR/$gl_artifact' não encontrado. Compile antes (ex.: dentro do DevContainer com '$0 --build-only')."
+        exit 1
+    fi
+done
+
+install_gl_shim() {
+    local prefix="$1"
+    echo "==> Instalando shim OpenGL em $prefix/lib/montrics/lib e wrapper em $prefix/bin..."
+    mkdir -p "$prefix/lib/montrics/lib/x86_64-linux-gnu" "$prefix/lib/montrics/lib/i386-linux-gnu" "$prefix/bin"
+    cp "$SCRIPT_DIR/montrics_gl.so" "$prefix/lib/montrics/lib/x86_64-linux-gnu/libmontrics_gl.so"
+    cp "$SCRIPT_DIR/montrics_gl_32.so" "$prefix/lib/montrics/lib/i386-linux-gnu/libmontrics_gl.so"
+    cp "$SCRIPT_DIR/montrics-gl" "$prefix/bin/montrics-gl"
+    chmod +x "$prefix/bin/montrics-gl"
+}
+
 echo "==> Limpando versões legadas (pcmon)..."
 rm -f "$INSTALL_DIR"/pcmon_* "$INSTALL_DIR"/libVkLayer_pcmon* 2>/dev/null || true
 if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
@@ -87,5 +106,13 @@ if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
     cp "$SCRIPT_DIR/montrics_telemetry.so" "$SCRIPT_DIR/montrics_telemetry.json" "$STEAM_FLATPAK_DIR/"
     cp "$SCRIPT_DIR/montrics_telemetry_32.so" "$SCRIPT_DIR/montrics_telemetry_32.json" "$STEAM_FLATPAK_DIR/" 2>/dev/null || true
 fi
+
+install_gl_shim "$HOME/.local"
+
+if [ -d "$HOME/.var/app/com.valvesoftware.Steam" ]; then
+    install_gl_shim "$STEAM_FLATPAK_LOCAL"
+fi
+
+echo "==> Telemetria OpenGL: configure a launch option por jogo (Steam): '$GL_BIN_DIR/montrics-gl %command%'"
 
 echo "==> Instalação concluída com sucesso!"

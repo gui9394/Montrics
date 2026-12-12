@@ -77,6 +77,11 @@ O provedor `vulkan_frame` SHALL escutar pacotes JSON via socket UDP em `127.0.0.
 - **WHEN** nenhum pacote UDP é recebido por mais de 2,0 segundos
 - **THEN** `ComponentMonitor.get_telemetry()` retorna o payload canônico zerado (`fps_app`, `fps_out`, frametimes, `fps_app_min` e `fps_out_min` em `0` e `fg_active` em `False`) sem sinalizar falha de monitor travado
 
+#### Scenario: Nenhum processo com opt-in apresenta frames
+
+- **WHEN** nenhum processo com `MONTRICS_LAYER_ENABLE=1` cria dispositivo Vulkan e apresenta frames, mesmo com o Steam aberto ou o desktop em uso
+- **THEN** nenhum pacote chega ao provedor, o monitor é reportado indisponível (`_status.frame = false` no payload agregado), o snapshot permanece canônico zerado e nenhum `WARNING` é registrado
+
 ### Requirement: Sincronização thread-safe nos monitores de quadros
 O `ComponentMonitor` SHALL proteger atualizações, leituras e expiração por `idle_timeout` (`time.monotonic()`) das métricas de quadros com exclusão mútua (`threading.Lock`) para evitar estados parciais entre threads.
 

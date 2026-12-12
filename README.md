@@ -193,6 +193,28 @@ O `install.sh` instala as duas cópias (host e Steam Flatpak) dos binários e ma
 
 `MONTRICS_LAYER_DEBUG=1` (log de diagnóstico em `~/montrics_layer.log`) e `MONTRICS_LAYER_PORT` (porta UDP de destino dos pacotes da camada) continuam sendo configuração de runtime da camada, independentes da ativação opt-in.
 
+#### Telemetria OpenGL (jogos GLX/EGL)
+
+Jogos OpenGL não passam pelo loader Vulkan, então a telemetria de quadros usa um shim `LD_PRELOAD` (`libmontrics_gl.so`) ativado **por jogo**, via wrapper. Configure a launch option do jogo no Steam com o caminho absoluto:
+
+```
+$HOME/.local/bin/montrics-gl %command%
+```
+
+O wrapper prepende o shim ao `LD_PRELOAD` preservando qualquer valor existente (ex.: overlay do Steam) e exporta `MONTRICS_GL_ENABLE=1`; o shim só emite telemetria com essa variável definida, então um preload global acidental permanece inerte. A ativação é por jogo: não há extensão Flatpak nem override global de `LD_PRELOAD` — apenas o processo iniciado pelo wrapper recebe o shim.
+
+O `install.sh` instala as duas variantes (cobertura de 32 e 64 bits — o token `$LIB` do caminho faz o loader de cada jogo escolher a sua) no layout multiarch, tanto no host quanto no app dir do Steam Flatpak quando ele existe (`$HOME/.var/app/com.valvesoftware.Steam/.local/...`):
+
+- 64 bits: `$HOME/.local/lib/montrics/lib/x86_64-linux-gnu/libmontrics_gl.so`
+- 32 bits: `$HOME/.local/lib/montrics/lib/i386-linux-gnu/libmontrics_gl.so`
+- Wrapper: `$HOME/.local/bin/montrics-gl` (executável), o mesmo caminho impresso pelo `install.sh` como launch option.
+
+Variáveis de runtime do shim:
+
+- `MONTRICS_GL_ENABLE=1` — opt-in por processo, exportada pelo wrapper; sem ela o shim não mede nem emite pacotes.
+- `MONTRICS_GL_DEBUG=1` — grava o log de diagnóstico em `~/montrics_gl.log` (sem a variável, nenhum arquivo de log é criado).
+- `MONTRICS_LAYER_PORT` — porta UDP de destino dos pacotes (padrão `127.0.0.1:9881`, a mesma da camada Vulkan).
+
 ---
 
 ### 3. Execução do Serviço do PC Host
