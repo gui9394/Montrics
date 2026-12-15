@@ -9,7 +9,9 @@
  * loader-resolved GLX entry points used by the reduced hooks), without any
  * HUD/renderer declarations and without any glad declarations. The include
  * guard was renamed and <stdint.h> is included so the header is
- * self-contained; no glad copy is needed by the reduced code.
+ * self-contained; no glad copy is needed by the reduced code. The EGL
+ * damage-swap entry points (KHR and EXT variants) were added alongside the
+ * existing EGL swap declaration.
  */
 #pragma once
 #ifndef MONTRICS_CAPTURE_GL_GL_H
@@ -42,6 +44,8 @@ int glXQueryDrawable(void *dpy, void *glxdraw, int attr, unsigned int *value);
 int64_t glXSwapBuffersMscOML(void *dpy, void *drawable, int64_t target_msc, int64_t divisor, int64_t remainder);
 
 unsigned int eglSwapBuffers(void *, void *);
+unsigned int eglSwapBuffersWithDamageKHR(void *dpy, void *surf, int *rects, int n_rects);
+unsigned int eglSwapBuffersWithDamageEXT(void *dpy, void *surf, const int *rects, int n_rects);
 void *eglGetPlatformDisplay(unsigned int, void *, const intptr_t *);
 void *eglGetDisplay(void *);
 unsigned int eglDestroyContext(void *, void *);

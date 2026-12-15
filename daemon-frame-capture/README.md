@@ -102,12 +102,12 @@ com a redução e as adaptações descritas:
 | `include/elfhacks.h` | `include/elfhacks.h` | Cópia com aviso zlib-style preservado. |
 | `src/elfhacks.c` | `src/elfhacks.c` | Cópia com aviso zlib-style preservado. |
 | `src/real_dlsym.c`, `src/real_dlsym.h` | `src/real_dlsym.c`, `src/real_dlsym.h` | Suporte ao shim; avisos preservados. |
-| `src/gl/shim.c` | `src/gl/shim.c` | Nome da biblioteca adjacente carregada trocado de `libMangoHud_opengl.so` para `libmontrics_capture_gl.so`; nota de alteração no arquivo. |
+| `src/gl/shim.c` | `src/gl/shim.c` | Nome da biblioteca adjacente carregada trocado de `libMangoHud_opengl.so` para `libmontrics_capture_gl.so`; nota de alteração no arquivo. Alteração Montrics sobre o `v0.8.4`: os entry points de damage `eglSwapBuffersWithDamageKHR` e `eglSwapBuffersWithDamageEXT` foram adicionados com `CREATE_FWD` (encaminhamento para a biblioteca adjacente, como os demais EGL) e registrados na tabela `hooks[]` junto dos demais `ADD_HOOK(egl...)`. |
 | `src/gl/inject_glx.cpp` | `src/gl/inject_glx.cpp` | Reduzido: hooks GLX mantidos, cada troca chama `montrics_capture_emit()` uma vez; removidos ImGui, spdlog, `gl_hud`, `gl_renderer`, `config`, `blacklist` e `fps_limiter`. |
-| `src/gl/inject_egl.cpp` | `src/gl/inject_egl.cpp` | Reduzido: hooks EGL mantidos, `eglSwapBuffers` chama `montrics_capture_emit()` uma vez; removidos ImGui, spdlog, `gl_hud`, `config`, `blacklist` e `fps_limiter`. |
+| `src/gl/inject_egl.cpp` | `src/gl/inject_egl.cpp` | Reduzido: hooks EGL mantidos, `eglSwapBuffers` chama `montrics_capture_emit()` uma vez; removidos ImGui, spdlog, `gl_hud`, `config`, `blacklist` e `fps_limiter`. Alterações Montrics sobre o `v0.8.4`: hooks de damage `eglSwapBuffersWithDamageKHR` e `eglSwapBuffersWithDamageEXT` adicionados no mesmo estilo (resolução lazy por `get_egl_proc_address()`, `montrics_capture_emit()` uma vez quando o opt-in está ativo e encaminhamento dos argumentos inalterados), com os dois nomes incluídos no `name_to_funcptr_map` para que `eglGetProcAddress` devolva o hook; e null guards em todos os hooks EGL — quando a função real não resolve, o hook retorna o valor de falha do entry point (`EGL_FALSE` para booleanos, `EGL_NO_DISPLAY` para handles) sem emitir datagrama e sem derrubar o processo hospedeiro. |
 | `src/loaders/loader_glx.h`, `src/loaders/loader_glx.cpp` | `src/loaders/loader_glx.h`, `src/loaders/loader_glx.cpp` | Loaders mínimos dos resolvedores GLX usados pelos hooks. |
 | `src/loaders/loader_x11.h`, `src/loaders/loader_x11.cpp` | `src/loaders/loader_x11.h`, `src/loaders/loader_x11.cpp` | Loaders mínimos usados pelos hooks GLX. |
-| `src/gl/gl.h` | `src/gl/gl.h` | Apenas as declarações dos entry points hookados (GLX e EGL), sem `gl_hud` nem `gl_renderer`; `glad` não foi copiado porque o código reduzido não usa símbolos `glad_*`. |
+| `src/gl/gl.h` | `src/gl/gl.h` | Apenas as declarações dos entry points hookados (GLX e EGL), sem `gl_hud` nem `gl_renderer`; `glad` não foi copiado porque o código reduzido não usa símbolos `glad_*`. Alteração Montrics sobre o `v0.8.4`: declarações de `eglSwapBuffersWithDamageKHR` (`EGLint *rects` não-const) e `eglSwapBuffersWithDamageEXT` (`const EGLint *rects`) adicionadas junto da declaração EGL existente, dentro do bloco `extern "C"`, com a nota de alterações do cabeçalho estendida. |
 | `src/vulkan.cpp` | `src/vk_layer.cpp` | Reduzido ao plumbing da layer e ao hook de `vkQueuePresentKHR`, que chama `montrics_capture_emit()` uma vez e repassa o present; sem overlay, acquire, stats, `control`, `keybinds`, `config` e `blacklist`. |
 | `src/mangohud.json.in` | `montrics_capture.json`, `montrics_capture_32.json` | Manifesto adaptado: nome `VK_LAYER_MONTRICS_capture`, `library_path` relativo ao próprio manifesto e variáveis próprias de ativação/desativação. |
 
@@ -115,6 +115,64 @@ O restante de `daemon-frame-capture/` é código próprio desta camada (emissor
 `capture_emit`, tabela de dispatch Vulkan mínima, `Makefile`, `install.sh`,
 wrapper `montrics-capture-gl` e ferramenta de captura em Python), não copiado
 do MangoHud.
+
+## Validação EGL/Wayland sem jogo
+
+Validação reproduzível dos hooks EGL com damage em sessão Wayland ativa, sem
+depender de nenhum jogo instalado: o cliente mínimo
+`tools/egl_damage_harness.c` conecta ao display Wayland, resolve os entry
+points por `eglGetProcAddress` (caminho interposto pela camada quando o shim
+está pré-carregado) e chama cada variante de damage swap 32 vezes com um
+retângulo. A camada precisa estar construída (`make -C daemon-frame-capture 64`
+produz `libmontrics_capture_shim.so`).
+
+(a) Construir o harness:
+
+```sh
+make -C daemon-frame-capture egl_damage_harness
+```
+
+(b) Em segundo plano, capturar os datagramas em `127.0.0.1:9881`:
+
+```sh
+python3 daemon-frame-capture/tools/capture_frames.py --port 9881 --seconds 15 --out /tmp/dfc-egl-damage.jsonl &
+```
+
+(c) Com a camada ativa, rodar o harness:
+
+```sh
+MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so daemon-frame-capture/egl_damage_harness
+```
+
+Expectativa: o harness imprime `KHR ok=32/32 EXT ok=32/32`
+(32 chamadas de `eglSwapBuffersWithDamageKHR` + 32 de
+`eglSwapBuffersWithDamageEXT`) e saí com código 0; o arquivo JSONL recebe
+exatamente 64 datagramas `{"pid":...,"seq":...,"t_ns":...}` do PID do harness,
+com `seq` contínuo de 1 a 64 (contar com `wc -l /tmp/dfc-egl-damage.jsonl`).
+
+(d) Sem emissão: repetir a mesma execução com o opt-in inibido,
+
+```sh
+MONTRICS_CAPTURE_GL_DISABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so daemon-frame-capture/egl_damage_harness
+```
+
+e também sem `LD_PRELOAD` (funções reais direto, sem interposição):
+
+```sh
+daemon-frame-capture/egl_damage_harness
+```
+
+Expectativa em ambas as execuções: 0 datagramas novos no JSONL.
+
+(e) Sanidade ponta a ponta com aplicativo real, sob o mesmo `LD_PRELOAD`:
+
+```sh
+MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so es2gears_wayland
+```
+
+Expectativa: `es2gears_wayland` apresenta quadros normalmente (usa
+`eglSwapBuffers` simples) e cada quadro interceptado gera um datagrama no
+JSONL enquanto a captura de (b) estiver escutando.
 
 ## Licenças
 

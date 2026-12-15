@@ -134,6 +134,34 @@ erros; placa conectada e layout aceito).
   daemon. A causa foi resolvida executando com `HOME=/var/home/paulo` (sem
   alterar o `config.yml` do usuário) e o smoke passou na segunda tentativa.
 
+## Validação EGL/Wayland — egl-wayland-coverage (2026-12-15)
+
+Sessão Wayland ativa (`XDG_SESSION_TYPE=wayland`,
+`WAYLAND_DISPLAY=wayland-0`), sem jogo. Harness construído com
+`make -C daemon-frame-capture egl_damage_harness`; captura com
+`capture_frames.py --port 9881`.
+
+- **Com a camada ativa** (`MONTRICS_CAPTURE_GL_ENABLE=1` e
+  `LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so`):
+  `KHR ok=32/32 EXT ok=32/32`; `/tmp/dfc-egl-damage-final.jsonl` com exatamente
+  **64 datagramas**, `pid 1392785`, `seq` de **1 a 64**, zero lacunas,
+  chaves `{pid, seq, t_ns}`.
+- **Opt-out** (`MONTRICS_CAPTURE_GL_DISABLE=1` com o mesmo `LD_PRELOAD`):
+  `KHR ok=32/32 EXT ok=32/32` e **0 datagramas**
+  (`/tmp/dfc-egl-disable-final.jsonl`).
+- **Sem `LD_PRELOAD`**: `KHR ok=32/32 EXT ok=32/32` e **0 datagramas**
+  (`/tmp/dfc-egl-nopreload-final.jsonl`).
+- **Sanidade real**: `es2gears_wayland` sob o shim (timeout intencional de
+  4 s) emitiu **668 datagramas** (`pid 1392084`, `seq` 1..668, sem stderr);
+  `/tmp/dfc-egl-es2gears.jsonl`.
+- **32 bits**: `egl_damage_harness_32` é ELF 32-bit e compila; a execução
+  falha neste host porque `libEGL.so.1` i386 não está instalado
+  (`dlopen` ausente), registrado em `BUILD32.md`. O build 32 bits da camada
+  e do harness continua `status: ok`.
+- O harness usa superfície **pbuffer** porque uma window surface sem
+  `xdg_shell` trava no `eglMakeCurrent` desta Mesa; a janela Wayland real é
+  coberta pelo `es2gears_wayland`.
+
 ## Conclusão
 
 `frame_udp` e a layer Vulkan estão validados de ponta a ponta no CS2,

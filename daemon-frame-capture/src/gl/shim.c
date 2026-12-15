@@ -11,7 +11,10 @@
  * The MONTRICS_CAPTURE_GL_ENABLE / MONTRICS_CAPTURE_GL_DISABLE opt-in is
  * checked in the GL hooks (inject_glx/inject_egl), not in this shim:
  * loadMangoHud() keeps the stable behaviour of always loading the adjacent
- * library when the shim is preloaded.
+ * library when the shim is preloaded. The EGL damage-swap entry points
+ * (eglSwapBuffersWithDamageKHR and eglSwapBuffersWithDamageEXT) were added
+ * with CREATE_FWD forwarding to the adjacent library, like the other EGL
+ * entry points, and registered in the hooks[] table alongside them.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
@@ -184,6 +187,12 @@ CREATE_FWD(void*, eglGetPlatformDisplayEXT,
      const intptr_t* attrib_list),
      platform, native_display, attrib_list)
 CREATE_FWD(unsigned int, eglSwapBuffers, (void* dpy, void* surf), dpy, surf)
+CREATE_FWD(unsigned int, eglSwapBuffersWithDamageKHR,
+    (void* dpy, void* surf, int* rects, int n_rects),
+    dpy, surf, rects, n_rects)
+CREATE_FWD(unsigned int, eglSwapBuffersWithDamageEXT,
+    (void* dpy, void* surf, const int* rects, int n_rects),
+    dpy, surf, rects, n_rects)
 CREATE_FWD(void*, eglGetProcAddress, (const char* procName), procName)
 CREATE_FWD(int, eglTerminate, (void *display), display)
 CREATE_FWD(unsigned int, eglDestroyContext, (void *dpy, void *ctx), dpy, ctx)
@@ -207,6 +216,8 @@ static struct func_ptr hooks[] = {
 #endif
     ADD_HOOK(eglDestroyContext),
     ADD_HOOK(eglSwapBuffers),
+    ADD_HOOK(eglSwapBuffersWithDamageKHR),
+    ADD_HOOK(eglSwapBuffersWithDamageEXT),
     ADD_HOOK(eglGetPlatformDisplay),
     ADD_HOOK(eglGetPlatformDisplayEXT),
     ADD_HOOK(eglGetDisplay),

@@ -8,7 +8,7 @@ Camada nativa de captura de quadros (shim OpenGL e layer Vulkan, em 32 e 64 bits
 
 ### Requirement: Emissão de um datagrama por quadro apresentado
 
-A camada SHALL emitir exatamente um datagrama UDP para `127.0.0.1` na porta configurada (padrão `9881`) a cada troca de buffer GLX/EGL interceptada e a cada `vkQueuePresentKHR` interceptado, sem agrupar quadros em janelas e sem acumular lotes.
+A camada SHALL emitir exatamente um datagrama UDP para `127.0.0.1` na porta configurada (padrão `9881`) a cada troca de buffer GLX/EGL interceptada — incluindo as variantes EGL com damage `eglSwapBuffersWithDamageKHR` e `eglSwapBuffersWithDamageEXT` — e a cada `vkQueuePresentKHR` interceptado, sem agrupar quadros em janelas e sem acumular lotes.
 
 #### Scenario: Quadro apresentado por GLX
 
@@ -19,6 +19,16 @@ A camada SHALL emitir exatamente um datagrama UDP para `127.0.0.1` na porta conf
 
 - **WHEN** um processo OpenGL chama `eglSwapBuffers` com a camada ativa
 - **THEN** a camada envia um datagrama para `127.0.0.1:9881` antes de retornar da troca
+
+#### Scenario: Quadro apresentado por EGL com damage KHR
+
+- **WHEN** um processo chama `eglSwapBuffersWithDamageKHR` com a camada ativa
+- **THEN** a camada envia exatamente um datagrama para `127.0.0.1:9881` antes de retornar da troca, com o mesmo payload `{pid, seq, t_ns}` das demais trocas
+
+#### Scenario: Quadro apresentado por EGL com damage EXT
+
+- **WHEN** um processo chama `eglSwapBuffersWithDamageEXT` com a camada ativa
+- **THEN** a camada envia exatamente um datagrama para `127.0.0.1:9881` antes de retornar da troca, com o mesmo payload `{pid, seq, t_ns}` das demais trocas
 
 #### Scenario: Quadro apresentado por Vulkan
 
@@ -108,7 +118,7 @@ A camada SHALL enviar para a porta `9881` por padrão e SHALL usar o valor de `M
 
 ### Requirement: Cobertura das trocas de buffer e dos resolvedores de símbolo
 
-A camada SHALL interceptar `glXSwapBuffers`, `glXSwapBuffersMscOML`, `eglSwapBuffers` e os resolvedores `glXGetProcAddress`, `glXGetProcAddressARB` e `eglGetProcAddress`, de modo que aplicações que obtêm a troca por `dlsym` ou por `GetProcAddress` também sejam capturadas.
+A camada SHALL interceptar `glXSwapBuffers`, `glXSwapBuffersMscOML`, `eglSwapBuffers`, `eglSwapBuffersWithDamageKHR`, `eglSwapBuffersWithDamageEXT` e os resolvedores `glXGetProcAddress`, `glXGetProcAddressARB` e `eglGetProcAddress`, de modo que aplicações que obtêm a troca por `dlsym` ou por `GetProcAddress` também sejam capturadas.
 
 #### Scenario: Troca resolvida por dlsym
 
@@ -124,6 +134,11 @@ A camada SHALL interceptar `glXSwapBuffers`, `glXSwapBuffersMscOML`, `eglSwapBuf
 
 - **WHEN** uma aplicação resolve `eglSwapBuffers` por `eglGetProcAddress` e a chama a cada quadro
 - **THEN** a camada registra um datagrama por troca
+
+#### Scenario: Damage swap resolvido por eglGetProcAddress
+
+- **WHEN** uma aplicação resolve `eglSwapBuffersWithDamageKHR` ou `eglSwapBuffersWithDamageEXT` por `eglGetProcAddress` e a chama a cada quadro
+- **THEN** a camada devolve o próprio hook na resolução e registra exatamente um datagrama por chamada, com os retângulos de damage repassados intactos à função real
 
 ### Requirement: Camada sem overlay e sem dependência de runtime de HUD
 
@@ -214,3 +229,17 @@ O wrapper de ativação do shim OpenGL SHALL compor o `LD_PRELOAD` acrescentando
 
 - **WHEN** o wrapper é invocado com um comando como argumentos
 - **THEN** o processo resultante executa esse comando com `MONTRICS_CAPTURE_GL_ENABLE=1` no ambiente e o wrapper não permanece como processo pai intermediário
+
+### Requirement: Encaminhamento seguro quando o entry point EGL real não é resolvido
+
+Todo hook EGL SHALL encaminhar a chamada à função real resolvida; quando a função real não for encontrada, o hook SHALL retornar o valor de falha do entry point (`EGL_FALSE` para booleanos, `EGL_NO_DISPLAY`/`NULL` para handles) sem emitir datagrama e sem encerrar o processo hospedeiro.
+
+#### Scenario: Biblioteca EGL ausente no processo
+
+- **WHEN** um processo carrega a camada sem conseguir resolver a biblioteca EGL real e chama um hook EGL
+- **THEN** o hook retorna o valor de falha do entry point, não emite datagrama e o processo continua em execução
+
+#### Scenario: Swap com damage sem função real
+
+- **WHEN** a função real `eglSwapBuffersWithDamageKHR` ou `eglSwapBuffersWithDamageEXT` não puder ser resolvida no processo
+- **THEN** o hook retorna `EGL_FALSE` sem emitir datagrama e sem alterar os argumentos recebidos

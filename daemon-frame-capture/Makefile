@@ -81,5 +81,13 @@ $(VK_32): $(VK_SRCS) $(CAPTURE_EMIT_OBJ_32) src/capture_emit.h src/vk_dispatch_t
 $(CAPTURE_EMIT_OBJ_32): src/capture_emit.c src/capture_emit.h
 	$(CC) -m32 -fPIC $(CFLAGS) $(INCLUDES) -c src/capture_emit.c -o $@
 
+egl_damage_harness: tools/egl_damage_harness.c
+	$(CC) -O2 -Wall $(CFLAGS) $(INCLUDES) -o $@ tools/egl_damage_harness.c -ldl
+
+# Executable (not a shared lib): drop -nostartfiles from ARCH32_FLAGS, which
+# would omit crt1.o/Scrt1.o and leave the binary without _start.
+egl_damage_harness_32: tools/egl_damage_harness.c
+	$(CC) -O2 -Wall $(CFLAGS) $(INCLUDES) $(filter-out -nostartfiles,$(ARCH32_FLAGS)) -o $@ tools/egl_damage_harness.c -L/usr/lib/i386-linux-gnu -ldl
+
 clean:
-	rm -f $(SHIM) $(GL) $(VK) $(SHIM_32) $(GL_32) $(VK_32) $(CAPTURE_EMIT_OBJ) $(CAPTURE_EMIT_OBJ_32) $(REAL_DLSYM_OBJ) $(ELFHACKS_OBJ) $(REAL_DLSYM_OBJ_32) $(ELFHACKS_OBJ_32)
+	rm -f $(SHIM) $(GL) $(VK) $(SHIM_32) $(GL_32) $(VK_32) $(CAPTURE_EMIT_OBJ) $(CAPTURE_EMIT_OBJ_32) $(REAL_DLSYM_OBJ) $(ELFHACKS_OBJ) $(REAL_DLSYM_OBJ_32) $(ELFHACKS_OBJ_32) egl_damage_harness egl_damage_harness_32

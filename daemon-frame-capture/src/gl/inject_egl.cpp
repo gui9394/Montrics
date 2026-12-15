@@ -9,6 +9,11 @@
  * eglSwapBuffers now calls montrics_capture_emit exactly once before
  * forwarding to the real function. The remaining hooks forward to the
  * real EGL functions resolved through get_egl_proc_address().
+ * eglSwapBuffersWithDamageKHR and eglSwapBuffersWithDamageEXT were
+ * added in the same style: each emits exactly once (when capture is
+ * enabled) before forwarding its arguments unchanged to the real
+ * function. All EGL hooks return their failure value without emitting
+ * when the real function does not resolve (null pfn guard).
  */
 #include <array>
 #include <cstdlib>
@@ -88,6 +93,9 @@ EXPORT_C_(unsigned int) eglDestroyContext(void *dpy, void *ctx)
     if (!pfn_eglDestroyContext)
         pfn_eglDestroyContext = reinterpret_cast<decltype(pfn_eglDestroyContext)>(get_egl_proc_address("eglDestroyContext"));
 
+    if (!pfn_eglDestroyContext)
+        return 0;
+
     return pfn_eglDestroyContext(dpy, ctx);
 }
 
@@ -98,10 +106,45 @@ EXPORT_C_(unsigned int) eglSwapBuffers(void *dpy, void *surf)
     if (!pfn_eglSwapBuffers)
         pfn_eglSwapBuffers = reinterpret_cast<decltype(pfn_eglSwapBuffers)>(get_egl_proc_address("eglSwapBuffers"));
 
+    if (!pfn_eglSwapBuffers)
+        return 0;
+
     if (montrics_capture_gl_enabled())
         montrics_capture_emit();
 
     return pfn_eglSwapBuffers(dpy, surf);
+}
+
+EXPORT_C_(unsigned int) eglSwapBuffersWithDamageKHR(void *dpy, void *surf, int *rects, int n_rects);
+EXPORT_C_(unsigned int) eglSwapBuffersWithDamageKHR(void *dpy, void *surf, int *rects, int n_rects)
+{
+    static unsigned int (*pfn_eglSwapBuffersWithDamageKHR)(void *, void *, int *, int) = nullptr;
+    if (!pfn_eglSwapBuffersWithDamageKHR)
+        pfn_eglSwapBuffersWithDamageKHR = reinterpret_cast<decltype(pfn_eglSwapBuffersWithDamageKHR)>(get_egl_proc_address("eglSwapBuffersWithDamageKHR"));
+
+    if (!pfn_eglSwapBuffersWithDamageKHR)
+        return 0;
+
+    if (montrics_capture_gl_enabled())
+        montrics_capture_emit();
+
+    return pfn_eglSwapBuffersWithDamageKHR(dpy, surf, rects, n_rects);
+}
+
+EXPORT_C_(unsigned int) eglSwapBuffersWithDamageEXT(void *dpy, void *surf, const int *rects, int n_rects);
+EXPORT_C_(unsigned int) eglSwapBuffersWithDamageEXT(void *dpy, void *surf, const int *rects, int n_rects)
+{
+    static unsigned int (*pfn_eglSwapBuffersWithDamageEXT)(void *, void *, const int *, int) = nullptr;
+    if (!pfn_eglSwapBuffersWithDamageEXT)
+        pfn_eglSwapBuffersWithDamageEXT = reinterpret_cast<decltype(pfn_eglSwapBuffersWithDamageEXT)>(get_egl_proc_address("eglSwapBuffersWithDamageEXT"));
+
+    if (!pfn_eglSwapBuffersWithDamageEXT)
+        return 0;
+
+    if (montrics_capture_gl_enabled())
+        montrics_capture_emit();
+
+    return pfn_eglSwapBuffersWithDamageEXT(dpy, surf, rects, n_rects);
 }
 
 EXPORT_C_(void *) eglGetPlatformDisplay(unsigned int platform, void *native_display, const intptr_t *attrib_list);
@@ -111,6 +154,9 @@ EXPORT_C_(void *) eglGetPlatformDisplay(unsigned int platform, void *native_disp
 
     if (!pfn_eglGetPlatformDisplay)
         pfn_eglGetPlatformDisplay = reinterpret_cast<decltype(pfn_eglGetPlatformDisplay)>(get_egl_proc_address("eglGetPlatformDisplay"));
+
+    if (!pfn_eglGetPlatformDisplay)
+        return NULL;
 
     return pfn_eglGetPlatformDisplay(platform, native_display, attrib_list);
 }
@@ -123,6 +169,9 @@ EXPORT_C_(void *) eglGetPlatformDisplayEXT(unsigned int platform, void *native_d
     if (!pfn_eglGetPlatformDisplayEXT)
         pfn_eglGetPlatformDisplayEXT = reinterpret_cast<decltype(pfn_eglGetPlatformDisplayEXT)>(get_egl_proc_address("eglGetPlatformDisplayEXT"));
 
+    if (!pfn_eglGetPlatformDisplayEXT)
+        return NULL;
+
     return pfn_eglGetPlatformDisplayEXT(platform, native_display, attrib_list);
 }
 
@@ -133,6 +182,9 @@ EXPORT_C_(void *) eglGetDisplay(void *native_display)
 
     if (!pfn_eglGetDisplay)
         pfn_eglGetDisplay = reinterpret_cast<decltype(pfn_eglGetDisplay)>(get_egl_proc_address("eglGetDisplay"));
+
+    if (!pfn_eglGetDisplay)
+        return NULL;
 
     return pfn_eglGetDisplay(native_display);
 }
@@ -145,6 +197,9 @@ EXPORT_C_(int) eglTerminate(void *display)
     if (!pfn_eglTerminate)
         pfn_eglTerminate = reinterpret_cast<decltype(pfn_eglTerminate)>(get_egl_proc_address("eglTerminate"));
 
+    if (!pfn_eglTerminate)
+        return 0;
+
     return pfn_eglTerminate(display);
 }
 
@@ -153,7 +208,7 @@ struct func_ptr {
     void *ptr;
 };
 
-static std::array<const func_ptr, 7> name_to_funcptr_map = {{
+static std::array<const func_ptr, 9> name_to_funcptr_map = {{
 #define ADD_HOOK(fn) { #fn, (void *) fn }
     ADD_HOOK(eglDestroyContext),
     ADD_HOOK(eglGetDisplay),
@@ -161,6 +216,8 @@ static std::array<const func_ptr, 7> name_to_funcptr_map = {{
     ADD_HOOK(eglGetPlatformDisplayEXT),
     ADD_HOOK(eglGetProcAddress),
     ADD_HOOK(eglSwapBuffers),
+    ADD_HOOK(eglSwapBuffersWithDamageEXT),
+    ADD_HOOK(eglSwapBuffersWithDamageKHR),
     ADD_HOOK(eglTerminate)
 #undef ADD_HOOK
 }};

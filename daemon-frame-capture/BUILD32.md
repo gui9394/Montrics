@@ -90,3 +90,66 @@ file daemon-frame-capture/libmontrics_capture_shim_32.so \
 
 make -C daemon-frame-capture 64   # exit 0; três artefatos ELF 64-bit intactos
 ```
+
+## Harness EGL/Wayland (`egl-wayland-coverage`, task 2.2)
+
+Alvos adicionados ao `Makefile` (sem alterar os alvos de shim/GL/VK):
+
+- `make -C daemon-frame-capture egl_damage_harness` —
+  `$(CC) -O2 -Wall $(CFLAGS) $(INCLUDES) -o $@ tools/egl_damage_harness.c -ldl`;
+  produz ELF 64-bit.
+- `make -C daemon-frame-capture egl_damage_harness_32` — mesma fonte com
+  `$(ARCH32_FLAGS)` filtrado de `-nostartfiles` (necessário em executável:
+  sem isso o link omite `crt1.o`/`Scrt1.o` e o binário fica sem `_start`) e
+  link com `-L/usr/lib/i386-linux-gnu -ldl`; produz ELF 32-bit neste host
+  (multilib já instalada, ver seção acima).
+
+Resultado: **build 32 bits ok** (`status: ok` acima segue válido para o
+build); o runtime EGL/Wayland i386 não está instalado no host
+(`libEGL.so.1` 32 bits ausente — o harness 32 sai com erro de `dlopen` e
+código 1), portanto a execução da variante 32 bits permanece passo manual
+documentado, sem bloquear o build de 64 bits. Os dois binários entram no
+alvo `clean`.
+
+Execução de validação em 2026-12-15:
+
+```sh
+timeout 5s daemon-frame-capture/egl_damage_harness_32
+# exit 1
+# egl_damage_harness: erro: dlopen("libEGL.so.1") falhou:
+#   libEGL.so.1: cannot open shared object file: No such file or directory
+```
+
+## Reconstrução com os hooks de damage (`egl-wayland-coverage`, task 3.2)
+
+Reconstrução da camada completa já com os hooks
+`eglSwapBuffersWithDamageKHR`/`eglSwapBuffersWithDamageEXT` (tasks 1.2/1.3)
+e o harness da task 2.2:
+
+```sh
+make -C daemon-frame-capture 64
+# exit 0
+make -C daemon-frame-capture 32
+# exit 0
+```
+
+Resultado 64 bits: `libmontrics_capture_shim.so` e
+`libmontrics_capture_gl.so` são ELF 64-bit x86-64, e `nm -D` lista os dois
+símbolos em cada biblioteca (2 no shim, 2 na GL lib):
+
+```text
+# shim
+eglSwapBuffersWithDamageKHR
+eglSwapBuffersWithDamageEXT
+# gl
+eglSwapBuffersWithDamageKHR
+eglSwapBuffersWithDamageEXT
+```
+
+Resultado 32 bits: o build reproduziu neste host (multilib i386 já
+instalada, ver seções acima), produzindo `libmontrics_capture_shim_32.so` e
+`libmontrics_capture_gl_32.so` ELF 32-bit Intel 80386, também com os dois
+símbolos de damage em `nm -D` em cada uma. Portanto `status: ok` (primeira
+linha) segue válido para o build 32 bits; a execução da variante 32 bits
+continua passo manual (sem runtime EGL i386 no host), sem bloquear o build
+de 64 bits. Log do check: `local://check-3.2.log`.
