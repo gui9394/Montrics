@@ -4,8 +4,11 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from config.models import DaemonConfig, HardwareConfig
 
+from .base import TelemetryProvider
 from .component_monitor import ComponentMonitor
 from .cpu.core import build_cpu_provider
+from .frame.core import FrameTelemetry
+from .frame.frame_udp import DEFAULT_FRAME_UDP_PORT, FrameUdpProvider
 from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameProvider
 from .gpu.factory import build_gpu_provider
 from .memory.core import build_memory_provider
@@ -64,12 +67,63 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
             idle_timeout=2.0,
         )
 
+    def _build_frame_udp(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
+        port = cfg.get("port", DEFAULT_FRAME_UDP_PORT)
+        pid = cfg.get("pid")
+        window_ms = cfg.get("window_ms", 10_000)
+        fps_window_ms = cfg.get("fps_window_ms", 1_000)
+        sample_interval_ms = cfg.get("sample_interval_ms", 500)
+
+        invalid: Optional[str] = None
+        if type(port) is not int or not 1 <= port <= 65535:
+            invalid = f"port={port!r} (esperado inteiro em 1..65535)"
+        elif pid is not None and (type(pid) is not int or pid <= 0):
+            invalid = f"pid={pid!r} (esperado inteiro positivo ou ausente)"
+        elif type(window_ms) is not int or window_ms <= 0:
+            invalid = f"window_ms={window_ms!r} (esperado inteiro > 0)"
+        elif type(fps_window_ms) is not int or fps_window_ms <= 0 or fps_window_ms > window_ms:
+            invalid = (
+                f"fps_window_ms={fps_window_ms!r} "
+                f"(esperado inteiro > 0 e <= window_ms={window_ms!r})"
+            )
+        elif (
+            isinstance(sample_interval_ms, bool)
+            or not isinstance(sample_interval_ms, (int, float))
+            or not sample_interval_ms > 0
+        ):
+            invalid = f"sample_interval_ms={sample_interval_ms!r} (esperado número > 0)"
+
+        if invalid is not None:
+            logger.error(
+                "Monitor '%s' (frame_udp): parâmetro inválido %s; usando provedor nulo.",
+                monitor_id,
+                invalid,
+            )
+            return ComponentMonitor.listening(
+                monitor_id=monitor_id,
+                provider=TelemetryProvider(FrameTelemetry),
+                idle_timeout=2.0,
+            )
+
+        return ComponentMonitor.listening(
+            monitor_id=monitor_id,
+            provider=FrameUdpProvider(
+                port=port,
+                pid=pid,
+                window_ms=window_ms,
+                fps_window_ms=fps_window_ms,
+                sample_interval_ms=sample_interval_ms,
+            ),
+            idle_timeout=2.0,
+        )
+
     return {
         "cpu": _build_cpu,
         "memory": _build_memory,
         "gpu": _build_gpu,
         "network": _build_network,
         "vulkan_frame": _build_vulkan_frame,
+        "frame_udp": _build_frame_udp,
     }
 
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Wrapper de ativacao da captura OpenGL (shim LD_PRELOAD).
+# Acrescenta o shim instalado ao final do LD_PRELOAD preservando o valor
+# existente, sem duplicar em invocacoes repetidas, e define
+# MONTRICS_CAPTURE_GL_ENABLE=1. O shim precisa vir depois de preloads do
+# Steam (gameoverlayrenderer.so): com o nosso shim antes do overlay o loader
+# fica em spin antes das constructors; depois do overlay a cadeia sobe.
+# O token literal $LIB e expandido pelo carregador dinamico do processo do
+# jogo, selecionando a variante de 32 ou 64 bits conforme a arquitetura.
+SHIM="$HOME/.local/lib/montrics-capture/\$LIB/libmontrics_capture_shim.so"
+
+case ":${LD_PRELOAD:-}:" in
+    *":$SHIM:"*)
+        ;;
+    *)
+        LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$SHIM"
+        ;;
+esac
+export LD_PRELOAD
+
+export MONTRICS_CAPTURE_GL_ENABLE=1
+
+exec "$@"

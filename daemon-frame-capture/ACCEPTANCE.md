@@ -1,0 +1,149 @@
+# Aceite em jogo — `daemon-frame-capture`
+
+Data: 2026-12-14; atualizado em 2026-12-15.
+
+Camada nova instalada com `HOME=/var/home/paulo bash daemon-frame-capture/install.sh --install-only`
+(manifestos com `implementation_version`/`description`, libs 64/32 em
+`~/.local/lib/montrics-capture/lib/`, wrapper `montrics-capture-gl`).
+Steam Flatpak com as launch options dos jogos apontando para
+`/var/home/paulo/.local/bin/montrics-capture-gl %command%` (GL) e
+`MONTRICS_CAPTURE_ENABLE=1 %command%` (VK). A camada antiga (`vulkan_layer/`)
+permanece instalada para comparação.
+
+## Resultado por jogo
+
+| Jogo | API | Resultado | Evidência |
+|---|---|---|---|
+| Counter-Strike 2 (730) | Vulkan | **ok** | 3.716 datagramas novos em 70 s (`pid 674`, `seq 1..3716`, sem lacunas, 0 inválidos) em `/tmp/dfc-cs2-new.jsonl`; `FrameAggregator.sample()`: `fps_out=64`, `ft_out=16.0`, `fps_out_min=34`, `fps_app=64`, `fg_active=False`. Camada antiga simultânea na porta distinta 9882 (`MONTRICS_LAYER_PORT=9882`): 57 datagramas canônicos de 7 chaves (`/tmp/dfc-cs2-old.jsonl`), `fps_out` mediano 64, `ft_out` mediano 16,15, `fps_out_min` mediano 42 (último 61). |
+| TowerFall (251470) | OpenGL (GLX/SDL) | **ok** | 1.980 datagramas válidos em 20 s (`pid 674`, `seq 1..1980`, sem lacunas, 0 inválidos) em `/tmp/dfc-towerfall.jsonl`; `FrameAggregator.sample()`: `fps_out=179`, `ft_out=5.46`, `fps_out_min=58`, `fps_app=179`, `ft_app=5.46`, `fg_active=False`. Validado com o build final sem instrumentação. |
+| Plague Inc (246620) | OpenGL/Unity (GLX) | **ok** | 1.987 datagramas em 25 s (`pid 677`, `seq 1..1987`, sem lacunas, 0 inválidos) em `/tmp/dfc-plague.jsonl`; `FrameAggregator.sample()`: `fps_out=165`, `ft_out=6.61`, `fps_out_min=148`, `fps_app=165`, `ft_app=6.61`, `fg_active=False`; provedor `frame_udp` ao vivo: 12 amostras em 6 s, `fps_out≈180`, `ft_out≈5,5–5,6`, `fps_out_min≈175–177`. |
+| Overcooked! 2 (728880) | OpenGL/Unity (GLX) | **ok** | 4.428 datagramas em 30 s (`pid 678`, `seq 1..4428`, sem lacunas, 0 inválidos) em `/tmp/dfc-overcooked.jsonl`; `FrameAggregator.sample()`: `fps_out=180`, `ft_out=5.54`, `fps_out_min=156`, `fps_app=180`, `ft_app=5.54`, `fg_active=False`. |
+
+## Validação em lote — 2026-12-15
+
+Testes adicionais com o build final instalado. GL via `montrics-capture-gl`
+(shim após o `gameoverlayrenderer.so`); Sonic Generations via
+`MONTRICS_CAPTURE_ENABLE=1` (Proton/DXVK). Capturas em
+`/tmp/dfc-batch-*.jsonl`; métricas com `FrameAggregator` do daemon.
+
+| Jogo | API/arquitetura | Resultado | Evidência |
+|---|---|---|---|
+| Overcooked! 2 (728880) | GL, nativo | **ok** | 3.460 datagramas, `pid 674`, `seq 1..3460`, sem lacunas; `fps_out=180`, `ft_out=5.56`, `fps_out_min=150`, `fg_active=False` |
+| Sonic Generations (71340) | Vulkan/Proton (PE32) | **ok, com ressalva** | 899 datagramas novos válidos + 14 datagramas antigos de 7 chaves descartados; `seq 2367..3265` sem lacunas; `fps_out=60`, `ft_out=17.62`, `fps_out_min=53`; Steam abriu diálogo de confirmação antes de iniciar (captura começou com o jogo já rodando) |
+| Poly Bridge (367450) | GL/Unity, nativo | **bloqueado (jogo)** | 0 datagramas; processo sai imediatamente; `Player.log` termina em `double free or corruption (out)`. Reproduz com `LaunchOptions` vazio (sem camada), então é falha pré-existente do jogo/Unity, não da camada |
+| Rocket League (252950) | GL, nativo 64 bits | **ok, com ressalva** | 950 datagramas, `pid 1575`, `seq 3..952` sem lacunas (os dois primeiros quadros ocorreram antes da captura); `fps_out=62`, `ft_out=14.91`, `fps_out_min=52`; Steam abriu diálogo/interstitial de inicialização antes do processo |
+| Super Meat Boy (40800) | GL, nativo amd64 | **ok** | 1.538 datagramas, `pid 1795`, `seq 1..1538`, sem lacunas; `fps_out=91`, `ft_out=11.01`, `fps_out_min=83` |
+| Trine 2 (35720) | GL, nativo 32 bits | **ok** | 414 datagramas, `pid 2131`, `seq 1..414`, sem lacunas; `fps_out=30`, `ft_out=32.59`, `fps_out_min=29`; exercitou `trine2_linux_32bit` e o shim/GL lib 32 bits; launcher precisou ser iniciado |
+| Portal 2 (620) | GL, nativo 32 bits | **ok** | 4.294 datagramas, `pid 2328`, `seq 1..4294`, sem lacunas; `fps_out=180`, `ft_out=5.59`, `fps_out_min=98`; janela `PORTAL 2 - OpenGL`; exercitou o shim/GL lib 32 bits |
+| DOOM (379720), Street Fighter V (310950) | — | não testados | Excluídos pelo usuário por tamanho de download nesta rodada |
+
+- Overcooked! 2 e Poly Bridge ficaram com launch options apontando para o
+  wrapper novo; o Poly Bridge foi testado também com `LaunchOptions` vazio
+  para isolar a falha.
+- A falha do Poly Bridge não tem relação com a camada: o mesmo
+  `double free or corruption (out)` ocorre sem `LD_PRELOAD`/launch option.
+- Sonic Generations e Rocket League exigiram confirmação em diálogo do Steam
+  antes de criar o processo; depois de confirmados, emitiram normalmente.
+- A variante 32 bits do shim/GL foi validada em Trine 2 e Portal 2.
+
+## Divergências esperadas
+
+- O 1% low do `frame_udp` usa janela de 10 s e o quantil único do MangoHud
+  stable (`idx = floor(0.01*N)-1`, `1000/sorted[idx]`, `N < 100` → 0); a camada
+  antiga usa janela de 1 s e média dos maiores 1%. No CS2 com as duas camadas
+  simultâneas (nova na 9881, antiga na 9882), `fps_out` e `ft_out` ficaram
+  próximos (64 / 16,0 vs. 64 / 16,15) e o 1% low divergiu como esperado:
+  34 no novo contra mediana 42 (último 61) no antigo.
+- Frame Generation não é suportado: `fg_active=False`, `fps_app=fps_out`,
+  `fps_app_min=fps_out_min`, `ft_app=ft_out`.
+
+## Verificações executadas
+
+- `pillow`/testes: suíte Python afetada com `poetry -C service run pytest`:
+  **161 passed** (inclui `test_frame_udp_frames.py`, `test_frame_udp_metrics.py`,
+  `test_frame_udp_provider.py`, `test_frame_udp_registry.py`).
+- Build 64 e 32 bits: `make -C daemon-frame-capture 64` e `32`; 3 `.so` ELF 64 e
+  3 `.so` ELF 32 (`BUILD32.md` com `status: ok`; `gcc-multilib`/`g++-multilib`
+  instalados no host).
+- Manifestos Vulkan: `implementation_version`/`description` corrigidos após o
+  loader rejeitar os manifestos sem esses campos; CS2 carregou a layer e emitiu.
+- `glxgears` (GLX host): 820 datagramas em 5 s com o shim + GL lib novos.
+- TowerFall e Plague Inc pela Steam com o build final (sem debug) e o wrapper
+ corrigido: 1.980 e 1.987 datagramas, `seq` contínuo, 0 inválidos; os
+ valores de `fps_out`/`ft_out` estão na tabela acima.
+- `sh -n daemon-frame-capture/montrics-capture-gl` ok; `make` 64/32 final ok;
+ `ConfigManager('/var/home/paulo/.config/Montrics/config.yml').load()`
+ devolve `frame: frame_udp`.
+- CS2 com a camada nova na 9881 e a antiga na 9882 (`MONTRICS_CAPTURE_PORT=9881
+ MONTRICS_LAYER_PORT=9882`): 3.716 datagramas novos + 57 antigos, sem quedas;
+ launch options do CS2 restauradas ao original depois do teste.
+
+## Causa raiz e correção do bloqueio GL
+
+- O processo `steam-launch-wrapper` girava em estado `R` com ~99,6% de CPU,
+  sem filho/reaper (spin em user space), sem chegar às constructors do shim.
+- Com debug em arquivo (removido ao final) e o wrapper sem `LD_PRELOAD`
+  pré-existente, o shim carregava (`shim.ctor`) e o jogo rodava: 1.980
+  datagramas em TowerFall.
+- O ambiente do Steam já traz
+  `LD_PRELOAD=.../steamrt64/gameoverlayrenderer.so:.../steamrt32/gameoverlayrenderer.so`.
+  Com o nosso shim **anteposto** a esse valor (comportamento antigo do
+  wrapper), o loader girava antes das constructors. Com o shim **acrescentado
+  ao final** do `LD_PRELOAD` existente, a cadeia sobe, o overlay é preservado
+  e os hooks GL emitem normalmente.
+- Não era dependência dos binários do Flathub/MangoHud stable: o nosso
+  próprio shim + `libmontrics_capture_gl.so` funcionam com o build final. A
+  correção está em `daemon-frame-capture/montrics-capture-gl`: o shim passou
+  a ser acrescentado ao final de `LD_PRELOAD` em vez de prependido.
+- O `frame_udp` foi ativado em `~/.config/Montrics/config.yml`
+  (`frame: {type: frame_udp, port: 9881}`; backup em
+  `/tmp/config.yml.dfc-before-frame-udp.bak`); o provedor ao vivo foi validado
+  em Plague Inc com 12 amostras em 6 s. A serial/daemon não foi iniciada
+  nesta rodada; a validação do provedor usou `FrameUdpProvider` e
+  `FrameAggregator` do próprio daemon.
+
+## Smoke do daemon com a serial — 2026-12-15
+
+**Resultado: passou** (execução de 15 s com `timeout --signal=TERM 15s`, sem
+erros; placa conectada e layout aceito).
+
+- Comando executado em `service/`:
+  `HOME=/var/home/paulo timeout --signal=TERM 15s .venv/bin/python daemon.py`
+  (log em `/tmp/montrics-daemon-smoke2.log`).
+- Configuração carregada de `/var/home/paulo/.config/Montrics/config.yml`
+  (`serial_port=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0`,
+  monitores `cpu`, `ram`, `gpu`, `net`, `frame`; `frame_udp` na porta 9881).
+- Linhas de log observadas:
+  - `Frame UDP listener bound to UDP port 9881`
+  - `Entering SerialDevice worker loop.`
+  - `Successfully connected to device on port /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0`
+  - `Device info: {'type': 'device_info', 'device': 'Montrics', 'protocol': '2.1', 'screen': {'rotation': 'landscape', 'width': 320, 'height': 240}, 'widgets': ['label', 'image', 'chart', 'box', 'bar']}`
+  - `Loaded dynamic layout from .../layouts/grid_6_320x240/layout.yml with 51 widgets`
+  - `Layout ACK from device: {'type': 'layout_ack', 'status': 'ok', 'widgets_count': 51, 'free_heap': 174260}`
+  - `Montrics Daemon running. Press Ctrl+C to exit.`
+- Critérios de falha ausentes: nenhum `ERROR`, `Handshake failed` ou
+  `Could not connect` no log.
+- Rotação: `landscape` na placa já coincidia com o `config.yml`; não houve
+  gravação de rotação durante o smoke.
+- Estado final: `pgrep -af daemon.py` sem processo; porta UDP 9881 livre.
+- Observação: a primeira tentativa, no shell do agente com
+  `HOME=/var/home/paulo/Desenvolvimento`, carregou o `config.yml` default em
+  `/var/home/paulo/Desenvolvimento/.config/Montrics/config.yml`
+  (`serial_port` vazio) e não conectou (`Successfully connected`/`Device
+  info:` ausentes), sem linhas `ERROR`; causa era o `HOME` divergente, não o
+  daemon. A causa foi resolvida executando com `HOME=/var/home/paulo` (sem
+  alterar o `config.yml` do usuário) e o smoke passou na segunda tentativa.
+
+## Conclusão
+
+`frame_udp` e a layer Vulkan estão validados de ponta a ponta no CS2,
+incluindo a comparação com a camada antiga em porta distinta. A captura
+OpenGL foi validada pela cadeia do Steam em TowerFall (GLX/SDL), Plague Inc
+e Overcooked! 2 (Unity/GLX) com o build final e o wrapper corrigido (shim ao
+final do `LD_PRELOAD` depois do `gameoverlayrenderer.so`). O aceite em jogo
+(task 6.2) está aprovado.
+
+Na validação em lote, Super Meat Boy, Trine 2, Portal 2, Rocket League e
+Sonic Generations também emitiram; Trine 2 e Portal 2 validaram a variante
+32 bits. Poly Bridge continua com crash pré-existente do Unity
+(`double free or corruption`), reproduzido sem a camada.

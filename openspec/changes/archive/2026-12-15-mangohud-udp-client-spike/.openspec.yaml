@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-13
+goal: Decidir com evidencia qual base (mangohud-next ou mangohud stable 0.8.4)
+  usar para um client MangoHud patchado que emite telemetria de frame ao
+  Montrics por UDP.
+skip_specs: true
