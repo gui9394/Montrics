@@ -175,3 +175,72 @@ Na validação em lote, Super Meat Boy, Trine 2, Portal 2, Rocket League e
 Sonic Generations também emitiram; Trine 2 e Portal 2 validaram a variante
 32 bits. Poly Bridge continua com crash pré-existente do Unity
 (`double free or corruption`), reproduzido sem a camada.
+
+## Aceite da extensão Flatpak — frame-capture-flatpak-extension (2026-12-15)
+
+**Build e instalação**
+
+- Comando de build usado: `make frame-capture-flatpak-build` no host, que
+  executa `flatpak-builder` via `org.flatpak.Builder`
+  (`--force-clean --user --default-branch=26.08 --install-deps-from=flathub`)
+  usando o manifest versionado
+  `daemon-frame-capture/flatpak/org.freedesktop.Platform.VulkanLayer.MontricsCapture.yml`.
+  O repositório local é exportado em `daemon-frame-capture/build/flatpak/repo`
+  e o diretório de build fica fora do git.
+- Extensão instalada no Flatpak de usuário a partir do repositório local:
+  `flatpak remote-add --user --no-enumerate --no-gpg-verify montrics-capture-local "file://$PWD/daemon-frame-capture/build/flatpak/repo"`
+  e `flatpak install --user -y --noninteractive montrics-capture-local org.freedesktop.Platform.VulkanLayer.MontricsCapture//26.08`.
+- Ref instalado: `runtime/org.freedesktop.Platform.VulkanLayer.MontricsCapture/x86_64/26.08`,
+  origem `montrics-capture-local`, ramo `26.08`. Dentro do sandbox do Steam
+  Flatpak a extensão aparece em `/usr/lib/extensions/vulkan/MontricsCapture`
+  (prefixo do `runtime`), com:
+  - `lib/x86_64-linux-gnu/` e `lib/i386-linux-gnu/` contendo
+    `libmontrics_capture_shim.so`, `libmontrics_capture_gl.so` e
+    `libmontrics_capture_vk.so` (sem sufixo `_32`);
+  - `bin/montrics-capture-gl` executável;
+  - `share/vulkan/implicit_layer.d/montrics_capture_extension.json` e
+    `montrics_capture_extension_32.json`, mesclados pelo runtime em
+    `/usr/lib/extensions/vulkan/share/vulkan/implicit_layer.d/`, com
+    `library_path` absoluto e `enable_environment: MONTRICS_CAPTURE_ENABLE=1`.
+
+**Resultado por jogo / ativação**
+
+| Jogo / alvo | API | Resultado | Evidência |
+|---|---|---|---|
+| Counter-Strike 2 (730) | Vulkan, Steam Flatpak + extensão | **ok** | Com a launch option `MONTRICS_CAPTURE_ENABLE=1 %command%`, o jogo iniciou e as métricas de quadros passaram a aparecer no display Montrics (confirmação visual do usuário). A ativação global equivalente do Vulkan foi aplicada com `flatpak override --user --env=MONTRICS_CAPTURE_ENABLE=1 com.valvesoftware.Steam` e também passa a valer para os jogos iniciados pelo Steam Flatpak. |
+| Steam Flatpak + shim OpenGL da extensão | OpenGL/EGL/GLX, Steam Flatpak + extensão | **ok, com ressalva** | Com o override global `LD_PRELOAD=/usr/lib/extensions/vulkan/MontricsCapture/$LIB/libmontrics_capture_shim.so` e `MONTRICS_CAPTURE_GL_ENABLE=1`, a captura passou a ser emitida dentro do sandbox do Steam (confirmação do usuário), incluindo quadros da própria interface do Steam. O wrapper absoluto `/usr/lib/extensions/vulkan/MontricsCapture/bin/montrics-capture-gl` foi verificado: preserva `LD_PRELOAD` existente acrescentando o shim ao final, exporta `MONTRICS_CAPTURE_GL_ENABLE=1` e faz `exec "$@"`. A variante 32 bits do shim/GL continua coberta pelo layout da extensão e pelo aceite anterior da camada (`Trine 2`, `Portal 2`). |
+
+**Prefixo do Steam**
+
+- A limpeza manual dos resíduos antigos em
+  `~/.var/app/com.valvesoftware.Steam/.local` foi executada em 2026-12-15:
+  removidos os diretórios `lib/montrics/` e `lib/montrics-capture/`, os
+  arquivos `bin/montrics-capture-gl`, `bin/montrics-gl`,
+  `share/vulkan/implicit_layer.d/montrics_capture*.json`,
+  `share/vulkan/implicit_layer.d/montrics_telemetry*` e os symlinks antigos
+  de `pressure-vessel`; `steamoverlay_*` e `steamfossilize_*` permaneceram
+  intactos.
+- Depois do build/instalação da extensão e do uso pelo Steam, não há arquivos
+  Montrics próprios em `~/.var/app/com.valvesoftware.Steam/.local`. Os únicos
+  caminhos com `montrics` encontrados são symlinks efêmeros criados pelo
+  próprio runtime do Steam (`pressure-vessel`) sob
+  `share/Steam/steamapps/common/SteamLinuxRuntime_*/var/tmp-*/usr/lib/pressure-vessel/overrides/...`
+  e `share/Steam/steamrt64/pv-runtime/...`, apontando para
+  `/run/parent/usr/lib/extensions/vulkan/MontricsCapture/lib/...`; não são
+  criados pelo `install.sh` nem fazem parte do prefixo do app.
+
+**Bloqueios e observações**
+
+- Não houve coleta adicional de arquivo JSONL com `capture_frames.py` nesta
+  rodada de extensão; a continuidade de `seq` e o contrato
+  `{pid, seq, t_ns}` são os mesmos já validados na camada nova e o aceite no
+  display foi confirmado pelo usuário. A validação visual do CS2 usou a
+  launch option Vulkan; o OpenGL foi validado pelo shim da extensão no
+  sandbox do Steam via override global.
+- O override global de OpenGL captura também a interface do Steam (efeito
+  esperado de `MONTRICS_CAPTURE_GL_ENABLE=1` no sandbox inteiro). A ativação
+  automática restrita a processos de jogo e o wrapper por jogo continuam as
+  opções documentadas; a automação do OpenGL fica como follow-up.
+- O CS2 exige a extensão instalada e a variável de ativação
+  (`MONTRICS_CAPTURE_ENABLE=1` por launch option ou override global); sem
+  ela a layer implícita não é carregada.

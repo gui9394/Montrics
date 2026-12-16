@@ -16,7 +16,6 @@ from config.models import (
 from hardware_monitor.base import TelemetryProvider
 from hardware_monitor.frame.core import FrameTelemetry
 from hardware_monitor.frame.frame_udp import FrameUdpProvider
-from hardware_monitor.frame.vulkan_layer import VulkanFrameProvider
 from hardware_monitor.hardware_monitor import ComponentRegistry, HardwareMonitor
 
 ZERO_FRAME = asdict(FrameTelemetry())
@@ -185,15 +184,14 @@ def test_two_frame_udp_monitors_on_distinct_ports():
     }
 
 
-# --- preservação de vulkan_frame / default ----------------------------------
+# --- default frame_udp / ausência e rejeição de vulkan_frame ----------------
 
 
-def test_default_monitors_still_declare_vulkan_frame_only():
+def test_default_monitors_declare_frame_udp_only():
     defaults = default_monitors()
 
-    assert defaults["frame"] == {"type": "vulkan_frame", "port": 9881}
-    assert all(entry["type"] != "frame_udp" for entry in defaults.values())
-    assert "vulkan_frame" in SUPPORTED_MONITOR_TYPES
+    assert defaults["frame"] == {"type": "frame_udp", "port": 9881}
+    assert "vulkan_frame" not in SUPPORTED_MONITOR_TYPES
     assert "frame_udp" in SUPPORTED_MONITOR_TYPES
 
 
@@ -202,12 +200,19 @@ def test_unknown_similar_type_still_rejected():
         validate_monitors_map({"frame": {"type": "frame_udp_v2"}})
 
 
-def test_vulkan_frame_monitor_still_builds_as_before(monkeypatch):
-    monkeypatch.delenv("MONTRICS_LAYER_PORT", raising=False)
+def test_vulkan_frame_rejected_by_validate_monitors_map():
+    with pytest.raises(ValueError, match=r"unsupported type 'vulkan_frame'"):
+        validate_monitors_map({"frame": {"type": "vulkan_frame"}})
 
-    component = build("frame", {"type": "vulkan_frame", "port": 9881})
 
-    assert_listening(component)
-    assert isinstance(component.provider, VulkanFrameProvider)
-    assert component.provider.port == 9881
-    assert component.get_telemetry() == ZERO_FRAME
+def test_vulkan_frame_rejected_by_create_component():
+    with pytest.raises(ValueError, match=r"Unsupported monitor type 'vulkan_frame'"):
+        build("frame", {"type": "vulkan_frame"})
+
+
+def test_hardware_monitor_with_default_config_uses_frame_udp_provider():
+    monitor = HardwareMonitor(DaemonConfig())
+
+    provider = monitor.components["frame"].provider
+    assert isinstance(provider, FrameUdpProvider)
+    assert provider.port == 9881

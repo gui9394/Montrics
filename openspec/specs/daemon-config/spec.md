@@ -13,7 +13,7 @@ O `ConfigManager` SHALL carregar e persistir a configuração em `~/.config/Mont
 #### Scenario: Primeira execução sem arquivo de configuração
 
 - **WHEN** o daemon inicia e `~/.config/Montrics/config.yml` não existe
-- **THEN** o `ConfigManager` cria o diretório pai e grava o arquivo YAML padrão com `device`, `hardware` (`poll_interval: 500`, `stale_timeout: 2000`) e o mapa `monitors` contendo `cpu` (`type: cpu`, `socket_id: 0`), `ram` (`type: memory`), `gpu` (`type: gpu`, `gpu_id: ""`), `net` (`type: network`, `interfaces: []`) e `frame` (`type: vulkan_frame`, `port: 9881`)
+- **THEN** o `ConfigManager` cria o diretório pai e grava o arquivo YAML padrão com `device`, `hardware` (`poll_interval: 500`, `stale_timeout: 2000`) e o mapa `monitors` contendo `cpu` (`type: cpu`, `socket_id: 0`), `ram` (`type: memory`), `gpu` (`type: gpu`, `gpu_id: ""`), `net` (`type: network`, `interfaces: []`) e `frame` (`type: frame_udp`, `port: 9881`)
 
 #### Scenario: Falha de leitura ou sintaxe YAML inválida
 
@@ -58,16 +58,16 @@ A validação do mapa `monitors` SHALL aceitar `type: frame_udp` como tipo supor
 - **WHEN** `config.yml` declara um monitor com `type: frame_udp_v2`
 - **THEN** o carregamento da configuração rejeita a entrada com erro explícito, como faz com qualquer tipo não suportado
 
-### Requirement: Monitor de frames padrão permanece vulkan_frame
+### Requirement: Monitor de frames padrão usa frame_udp
 
-O `default_monitors()` SHALL continuar declarando o monitor `frame` como `{"type": "vulkan_frame", "port": 9881}` e SHALL NOT adicionar um monitor `frame_udp` por padrão; `vulkan_frame` SHALL continuar sendo um tipo suportado.
+O `default_monitors()` SHALL declarar o monitor `frame` como `{"type": "frame_udp", "port": 9881}`, e `"vulkan_frame"` SHALL NOT estar presente em `SUPPORTED_MONITOR_TYPES` nem possuir alias ou fallback retroativo.
 
 #### Scenario: Primeira execução sem arquivo de configuração
 
 - **WHEN** o daemon inicia sem `~/.config/Montrics/config.yml`
-- **THEN** o arquivo criado declara `frame` com `type: vulkan_frame` e `port: 9881`, sem nenhum monitor `frame_udp`
+- **THEN** o arquivo criado declara `frame` com `type: frame_udp` e `port: 9881`
 
-#### Scenario: Configuração existente com vulkan_frame
+#### Scenario: Configuração existente com vulkan_frame é rejeitada
 
-- **WHEN** `config.yml` declara `frame` com `type: vulkan_frame`
-- **THEN** o carregamento continua aceitando a entrada e o monitor é construído como antes desta mudança
+- **WHEN** `config.yml` declara um monitor com `type: vulkan_frame`
+- **THEN** o carregamento da configuração rejeita a entrada com `ValueError` indicando tipo não suportado, sem converter ou fazer fallback para `frame_udp`

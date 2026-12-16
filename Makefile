@@ -18,6 +18,8 @@ PIO_ENV    := esp32dev
 PIO_VOLUME ?= montrics-pio-cache
 CONFIG_DIR ?= $(HOME)/.config/Montrics
 LAYOUT     ?= layouts/grid_6_320x240/layout.yml
+FLATPAK_BUILDER ?= flatpak run --command=flatpak-builder-wrapper org.flatpak.Builder
+FLATPAK_BUILDER_FLAGS ?=
 BAUD       ?= 460800
 BY_ID_DEF  := /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
 SERIAL_PORT ?= $(shell if [ -e "$(BY_ID_DEF)" ]; then echo "$(BY_ID_DEF)"; else first=$$(ls /dev/serial/by-id/* 2>/dev/null | head -n1); echo "$${first:-/dev/ttyUSB0}"; fi)
@@ -63,7 +65,7 @@ endef
 	dev-image-build dev-shell \
 	daemon-sync daemon-tests daemon-run daemon-run-mock \
 	firmware-esp32-2432s028-build firmware-esp32-2432s028-flash firmware-esp32-2432s028-monitor firmware-esp32-2432s028-clean \
-	vulkan-layer-build vulkan-layer-install vulkan-layer-clean \
+	frame-capture-build frame-capture-clean frame-capture-flatpak-build \
 	layout-preview layout-preview-all \
 	spec-validate
 
@@ -114,14 +116,15 @@ firmware-esp32-2432s028-monitor: ## Abre monitor serial PlatformIO na porta conf
 firmware-esp32-2432s028-clean: ## Limpa artefatos de build do firmware ESP32
 	$(call run_cmd,pio run -d "$(PIO_DIR)" -e "$(PIO_ENV)" -t clean)
 
-vulkan-layer-build: ## Compila a Vulkan Layer (64 e 32 bits)
-	$(call run_cmd,make -C vulkan_layer clean all)
+frame-capture-build: ## Compila a daemon-frame-capture (64 e 32 bits)
+	$(call run_cmd,make -C daemon-frame-capture clean all 32)
 
-vulkan-layer-install: vulkan-layer-build ## Compila e instala a Vulkan Layer no host (~/.local/share/vulkan + Steam Flatpak)
-	./vulkan_layer/install.sh --install-only
+frame-capture-clean: ## Limpa artefatos de build da daemon-frame-capture
+	$(MAKE) -C daemon-frame-capture clean
 
-vulkan-layer-clean: ## Remove binarios compilados da Vulkan Layer
-	$(MAKE) -C vulkan_layer clean
+frame-capture-flatpak-build: ## Constroi a extensao Flatpak da daemon-frame-capture no host (fora do agregado build)
+	@mkdir -p "$(CURDIR)/daemon-frame-capture/build/flatpak/app" "$(CURDIR)/daemon-frame-capture/build/flatpak/state" "$(CURDIR)/daemon-frame-capture/build/flatpak/repo"
+	$(FLATPAK_BUILDER) $(FLATPAK_BUILDER_FLAGS) --force-clean --user --default-branch=26.08 --install-deps-from=flathub --state-dir="$(CURDIR)/daemon-frame-capture/build/flatpak/state" --repo="$(CURDIR)/daemon-frame-capture/build/flatpak/repo" "$(CURDIR)/daemon-frame-capture/build/flatpak/app" "$(CURDIR)/daemon-frame-capture/flatpak/org.freedesktop.Platform.VulkanLayer.MontricsCapture.yml"
 
 layout-preview: ## Gera previa PNG na pasta de $(LAYOUT)
 	$(call run_cmd,service/.venv/bin/python scripts/preview_layout.py -l "$(LAYOUT)" --fg)
@@ -141,8 +144,8 @@ spec-validate: ## Valida specs e changes com OpenSpec (--all --strict)
 		echo "Aviso: 'openspec' nao encontrado neste ambiente."; \
 	fi
 
-build: vulkan-layer-build firmware-esp32-2432s028-build ## Compila Vulkan Layer e firmware ESP32
+build: frame-capture-build firmware-esp32-2432s028-build ## Compila daemon-frame-capture e firmware ESP32
 
 check: daemon-tests build spec-validate ## Executa testes Python, builds C/C++ e validacao OpenSpec
 
-clean: vulkan-layer-clean firmware-esp32-2432s028-clean ## Limpa artefatos de build da Vulkan Layer e do firmware
+clean: frame-capture-clean firmware-esp32-2432s028-clean ## Limpa artefatos de build da daemon-frame-capture e do firmware

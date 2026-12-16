@@ -199,8 +199,7 @@ def test_close_releases_socket_and_is_idempotent(open_provider):
         successor.close()
 
 
-def test_defaults_without_reading_layer_env(monkeypatch):
-    monkeypatch.setenv("MONTRICS_LAYER_PORT", "9999")
+def test_defaults_without_reading_capture_env(monkeypatch):
     monkeypatch.setenv("MONTRICS_CAPTURE_PORT", "9998")
 
     provider = FrameUdpProvider()

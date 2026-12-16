@@ -5,7 +5,7 @@ from typing import Any, Dict
 MONITOR_ID_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_MONITOR_IDS = frozenset({"type", "_status"})
 SUPPORTED_MONITOR_TYPES = frozenset(
-    {"cpu", "memory", "gpu", "network", "vulkan_frame", "frame_udp"}
+    {"cpu", "memory", "gpu", "network", "frame_udp"}
 )
 
 
@@ -16,7 +16,7 @@ def default_monitors() -> Dict[str, Dict[str, Any]]:
         "ram": {"type": "memory"},
         "gpu": {"type": "gpu", "gpu_id": ""},
         "net": {"type": "network", "interfaces": []},
-        "frame": {"type": "vulkan_frame", "port": 9881},
+        "frame": {"type": "frame_udp", "port": 9881},
     }
 
 

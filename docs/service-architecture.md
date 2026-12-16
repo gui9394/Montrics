@@ -5,7 +5,7 @@ Visão geral do daemon Python em `service/`: fronteiras do processo, composiçã
 ```mermaid
 flowchart TB
   subgraph EXT["Fronteiras externas"]
-    VKL["Vulkan Layer (C)<br/>hook vkQueuePresentKHR<br/>fps, frametime, 1% low"]
+    DFC["daemon-frame-capture/ (C)<br/>buffer swap / present (OpenGL/Vulkan)<br/>UDP {pid, seq, t_ns} por quadro"]
     OS["Kernel Linux + psutil<br/>/proc, /sys/class/drm, hwmon"]
     ESP["Firmware ESP32-2432S028<br/>RX MessagePack + LVGL 320x240"]
   end
@@ -21,7 +21,7 @@ flowchart TB
   end
 
   subgraph HMON["HardwareMonitor — composição"]
-    REG["ComponentRegistry<br/>type → ComponentBuilder<br/>create_component(id, cfg, hardware)<br/>tipos: cpu · memory · gpu · network · vulkan_frame · frame_udp"]
+    REG["ComponentRegistry<br/>type → ComponentBuilder<br/>create_component(id, cfg, hardware)<br/>tipos: cpu · memory · gpu · network · frame_udp"]
     CM["ComponentMonitor por monitor_id<br/>thread ComponentMonitor[id]<br/>Lock · latest_data · last_ok · is_stale"]
     COMP["HardwareMonitor.components<br/>dict monitor_id → ComponentMonitor"]
     TEL["get_telemetry()<br/>snapshot ou zero do schema"]
@@ -43,8 +43,7 @@ flowchart TB
     PMEM["LinuxMemoryProvider<br/>use, swap"]
     PGPU["AmdLinuxGpuProvider (AMD)<br/>gpu_id PCI fixo · use, clock, temp, vram_use, vram_shared"]
     PNET["LinuxNetworkProvider<br/>down, up"]
-    PVK["FrameProvider → VulkanFrameProvider<br/>fps_app(_min), ft_app, fps_out(_min), ft_out, fg_active"]
-    PUDF["FrameUdpProvider (frame_udp)<br/>UDP {pid, seq, t_ns} → FrameTelemetry no daemon"]
+    PUDF["FrameUdpProvider (frame_udp) — provedor único de frames<br/>UDP {pid, seq, t_ns} → FrameTelemetry no daemon"]
     PNULL["TelemetryProvider nulo<br/>schema zerado"]
   end
 
@@ -73,7 +72,6 @@ flowchart TB
   CM -->|"read() em loop"| PMEM
   CM -->|"read() em loop"| PGPU
   CM -->|"read() em loop"| PNET
-  CM -->|"read() em loop"| PVK
   CM -->|"read() em loop"| PUDF
   CM -->|"read() em loop"| PNULL
 
@@ -81,7 +79,7 @@ flowchart TB
   OS --> PMEM
   OS --> PNET
   OS --> PGPU
-  VKL -->|"JSON via UDP 127.0.0.1:9881"| PVK
+  DFC -->|"UDP 127.0.0.1:9881 · {pid, seq, t_ns}"| PUDF
 
   SD --> LOOP
   LOOP --> LAY
@@ -100,11 +98,11 @@ flowchart TB
 | `ConfigManager` | `service/config/manager.py` | Carregar/criar `config.yml` com fallback para o default |
 | `DaemonConfig` | `service/config/models.py` | Tipos de `device`, `hardware` e `monitors`, com validação |
 | `HardwareMonitor` | `service/hardware_monitor/hardware_monitor.py` | Ciclo de vida dos componentes em `HardwareMonitor.components` e agregação por `monitor_id` |
-| `ComponentRegistry` | `service/hardware_monitor/hardware_monitor.py` | Resolver `type` (`cpu`, `memory`, `gpu`, `network`, `vulkan_frame`, `frame_udp`) → builder via `create_component`; `frame_udp` (`port`, `pid`, `window_ms`, `fps_window_ms`, `sample_interval_ms` opcionais) valida as faixas no builder → ERROR + provedor nulo `TelemetryProvider(FrameTelemetry)` quando inválidos |
+| `ComponentRegistry` | `service/hardware_monitor/hardware_monitor.py` | Resolver `type` (`cpu`, `memory`, `gpu`, `network`, `frame_udp`) → builder via `create_component`; `frame_udp` (`port`, `pid`, `window_ms`, `fps_window_ms`, `sample_interval_ms` opcionais) valida as faixas no builder → ERROR + provedor nulo `TelemetryProvider(FrameTelemetry)` quando inválidos |
 | `ComponentMonitor` | `service/hardware_monitor/component_monitor.py` | Thread, single-flight, expiração e publicação thread-safe |
 | `TelemetryProvider` | `service/hardware_monitor/base.py` | Contrato `open`/`read`/`close` + `schema()`; a instância direta `TelemetryProvider(<Dataclass>)` é o provedor nulo (schema zerado) |
 | Factories de providers | `service/hardware_monitor/cpu/core.py`, `memory/core.py`, `network/core.py`, `gpu/factory.py` | `build_cpu_provider`, `build_memory_provider`, `build_network_provider`, `build_gpu_provider` (gpu: SO → vendor PCI → implementação); SO não-Linux degrada com log (WARNING) + provedor nulo |
-| Providers diretos | `service/hardware_monitor/cpu/linux.py`, `memory/linux.py`, `network/linux.py`, `gpu/linux_amd.py`, `frame/core.py`, `frame/vulkan_layer.py`, `frame/frame_udp.py` | `LinuxCpuProvider`, `LinuxMemoryProvider`, `LinuxNetworkProvider`, `AmdLinuxGpuProvider`, `FrameProvider` → `VulkanFrameProvider` (payload canônico de sete chaves) ou `FrameUdpProvider` (`frame_udp`: deriva frametime/FPS/1% low no daemon a partir de `{pid, seq, t_ns}`, `fg_active=False`) |
+| Providers diretos | `service/hardware_monitor/cpu/linux.py`, `memory/linux.py`, `network/linux.py`, `gpu/linux_amd.py`, `frame/core.py`, `frame/frame_udp.py`, `frame/udp_frames.py` | `LinuxCpuProvider`, `LinuxMemoryProvider`, `LinuxNetworkProvider`, `AmdLinuxGpuProvider`, `FrameProvider` → `FrameUdpProvider` (`frame_udp`, provedor único de frames: deriva frametime/FPS/1% low no daemon a partir de `{pid, seq, t_ns}`, `fg_active=False`) |
 | `SerialDevice` | `service/device/serial_device.py` | Handshake, layout e envio periódico MessagePack |
 | Conversores | `service/device/image_converter.py`, `font_converter.py` | Assets → buffers nativos LVGL |
 
@@ -121,7 +119,7 @@ flowchart TB
 - **Fluxo é pull no serial, push nos providers:** cada componente atualiza seu snapshot; apenas `SerialDevice` puxa o agregado, no ritmo de `device.poll_interval`.
 - **`None` não é erro:** em `read()`, significa "sem amostra nesta tentativa" (timeout UDP) e não atualiza `last_ok`. É o que separa inatividade de jogo de monitor travado.
 - **Limite de payload:** só o layout tem guarda explícita (`MAX_FIRMWARE_RX_BYTES = 49152`); frames de telemetria são pequenos por construção.
-- **Tipos de config × ids padrão:** os tipos são `cpu`, `memory`, `gpu`, `network`, `vulkan_frame`, `frame_udp`; os ids padrão continuam `cpu`, `ram`, `gpu`, `net`, `frame` (o `frame` padrão segue `vulkan_frame`, sem `frame_udp` por padrão) — payload e layouts `net.*`/`gpu.*` inalterados. Dois monitores simultâneos (inclusive `vulkan_frame` + `frame_udp` ou dois `frame_udp`) exigem portas UDP distintas.
-- **Providers de frames:** `VulkanFrameProvider` (`vulkan_frame`) consome o payload canônico de sete chaves da camada antiga; `FrameUdpProvider` (`frame_udp`, `ComponentMonitor.listening` com `idle_timeout=2.0`) consome datagramas crus `{pid, seq, t_ns}` da camada de captura e publica o mesmo `FrameTelemetry` calculado no daemon. Ambos degradam para o schema zerado sem amostra quando inativos, sem `WARNING` de expiração.
+- **Tipos de config × ids padrão:** os tipos são `cpu`, `memory`, `gpu`, `network`, `frame_udp`; os ids padrão continuam `cpu`, `ram`, `gpu`, `net`, `frame` (o `frame` padrão é `frame_udp`, porta `9881`) — payload e layouts `net.*`/`gpu.*` inalterados. Dois monitores de frames simultâneos exigem portas UDP distintas.
+- **Providers de frames:** `FrameUdpProvider` (`frame_udp`, provedor único de frames e padrão do monitor `frame`, `ComponentMonitor.listening` com `idle_timeout=2.0`) consome datagramas crus `{pid, seq, t_ns}` da `daemon-frame-capture/` e publica o `FrameTelemetry` calculado no daemon. Degrada para o schema zerado sem amostra quando inativo, sem `WARNING` de expiração.
 - **GPU sem descoberta:** `gpu_id` é o PCI fixo configurado (vendor `0x1002` = AMD em `AmdLinuxGpuProvider`), sem descoberta; `gpu_id` vazio → provedor nulo (`TelemetryProvider`, schema zerado) + WARNING (degradação não fatal).
 - **Degradação não fatal de hardware:** PCI (`gpu_id`) inválido → ERROR + provedor nulo; vendor sem suporte → WARNING + provedor nulo; em todos os casos o monitor reporta `_status:false`.

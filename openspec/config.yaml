@@ -9,7 +9,7 @@ context: |
   Components:
   - service/: Python 3.10+ daemon (Poetry, psutil, pyserial, pyyaml, msgpack, pillow, pytest).
   - firmware/ESP32-2432S028/: PlatformIO/Arduino C++ firmware using FreeRTOS dual-core, TFT_eSPI, LVGL 8.4, ArduinoJson 7.
-  - vulkan_layer/: C implicit Vulkan 1.3 layer (32-bit and 64-bit) emitting UDP JSON telemetry on port 9881.
+  - daemon-frame-capture/: C frame-capture layer (32-bit and 64-bit) emitting one raw UDP datagram {pid, seq, t_ns} per presented frame on port 9881; FPS/frametime/1% low are computed in the daemon by FrameUdpProvider (frame_udp), the sole frame provider and the default for the frame monitor.
   - layouts/: YAML layout definitions with TTF fonts and PNG icons.
   - scripts/: Developer tools (preview_layout.py, test_sender.py, export_lvgl_icon.py).
   Protocol: Binary MessagePack over USB serial (460800 bps default, 115200 bps fallback) framed with [0xAA][0x55][uint16 BE length].

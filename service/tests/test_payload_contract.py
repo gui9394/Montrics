@@ -7,7 +7,7 @@ from hardware_monitor.component_monitor import ComponentMonitor
 from hardware_monitor.cpu.core import CpuTelemetry
 from hardware_monitor.cpu.linux import LinuxCpuProvider
 from hardware_monitor.frame.core import FrameTelemetry
-from hardware_monitor.frame.vulkan_layer import VulkanFrameProvider
+from hardware_monitor.frame.frame_udp import FrameUdpProvider
 from hardware_monitor.gpu.core import GpuTelemetry
 from hardware_monitor.gpu.linux_amd import AmdLinuxGpuProvider
 from hardware_monitor.memory.core import MemoryTelemetry
@@ -20,7 +20,7 @@ from hardware_monitor.network.linux import LinuxNetworkProvider
 def _make_provider(provider_cls, tmp_path):
     if provider_cls is AmdLinuxGpuProvider:
         return provider_cls("0000:03:00.0", device_dir=str(tmp_path), hwmon_dir=None)
-    if provider_cls is VulkanFrameProvider:
+    if provider_cls is FrameUdpProvider:
         return provider_cls(port=0)
     return provider_cls()
 
@@ -131,7 +131,7 @@ def test_sample_payload_keeps_zero_schema_keys_and_types(sample, expected):
         (LinuxMemoryProvider, MemoryTelemetry),
         (AmdLinuxGpuProvider, GpuTelemetry),
         (LinuxNetworkProvider, NetworkTelemetry),
-        (VulkanFrameProvider, FrameTelemetry),
+        (FrameUdpProvider, FrameTelemetry),
     ],
 )
 def test_public_providers_declare_canonical_telemetry_type(
@@ -149,7 +149,7 @@ def test_public_providers_declare_canonical_telemetry_type(
         LinuxMemoryProvider,
         AmdLinuxGpuProvider,
         LinuxNetworkProvider,
-        VulkanFrameProvider,
+        FrameUdpProvider,
     ],
 )
 def test_concrete_providers_override_read(provider_cls, tmp_path):

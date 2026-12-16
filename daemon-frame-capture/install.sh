@@ -1,17 +1,19 @@
 #!/bin/bash
 # Instala a camada de captura daemon-frame-capture (manifestos Vulkan e
-# bibliotecas GL/Vulkan) nos diretorios proprios do usuario, sem tocar em
-# nenhum caminho de vulkan_layer/:
-#   <prefixo>/.local/share/vulkan/implicit_layer.d/montrics_capture*.json
-#   <prefixo>/.local/lib/montrics-capture/lib/{x86_64-linux-gnu,i386-linux-gnu}/
-# Quando o prefixo do Steam Flatpak existe, os mesmos destinos relativos
-# sao replicados sob ele.
+# bibliotecas GL/Vulkan) apenas nos diretorios proprios do usuario no host:
+#   ~/.local/share/vulkan/implicit_layer.d/montrics_capture*.json
+#   ~/.local/lib/montrics-capture/lib/{x86_64-linux-gnu,i386-linux-gnu}/
+#   ~/.local/bin/montrics-capture-gl
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-STEAM_FLATPAK_DIR="$HOME/.var/app/com.valvesoftware.Steam"
+BUILD_DIR="${BUILD_DIR:-build}"
+case "$BUILD_DIR" in
+    /*) BUILD_PATH="$BUILD_DIR" ;;
+    *) BUILD_PATH="$SCRIPT_DIR/$BUILD_DIR" ;;
+esac
 
 BUILD_ONLY=false
 INSTALL_ONLY=false
@@ -50,13 +52,13 @@ run_build() {
         echo "Erro: 'make' nao encontrado. Instale a toolchain de build e tente novamente." >&2
         exit 1
     fi
-    echo "==> Compilando daemon-frame-capture via make..."
-    make -C "$SCRIPT_DIR" clean
-    make -C "$SCRIPT_DIR"
+    echo "==> Compilando daemon-frame-capture via make (BUILD_DIR=$BUILD_PATH)..."
+    make -C "$SCRIPT_DIR" BUILD_DIR="$BUILD_PATH" clean
+    make -C "$SCRIPT_DIR" BUILD_DIR="$BUILD_PATH"
     # Alvo de 32 bits (sufixo _32), quando existir no Makefile: a ausencia
     # da toolchain i386 nao impede a instalacao de 64 bits.
-    if make -C "$SCRIPT_DIR" -n 32 > /dev/null 2>&1; then
-        make -C "$SCRIPT_DIR" 32 || echo "Aviso: build de 32 bits falhou; instalacao seguira apenas com 64 bits." >&2
+    if make -C "$SCRIPT_DIR" BUILD_DIR="$BUILD_PATH" -n 32 > /dev/null 2>&1; then
+        make -C "$SCRIPT_DIR" BUILD_DIR="$BUILD_PATH" 32 || echo "Aviso: build de 32 bits falhou; instalacao seguira apenas com 64 bits." >&2
     fi
 }
 
@@ -70,8 +72,8 @@ if [ "$BUILD_ONLY" = true ]; then
 fi
 
 for lib in "${LIBS_64[@]}"; do
-    if [ ! -f "$SCRIPT_DIR/$lib" ]; then
-        echo "Erro: '$SCRIPT_DIR/$lib' nao encontrado. Compile antes com '$0 --build-only'." >&2
+    if [ ! -f "$BUILD_PATH/$lib" ]; then
+        echo "Erro: '$BUILD_PATH/$lib' nao encontrado. Os artefatos deveriam estar em '$BUILD_PATH'; compile antes com '$0 --build-only'." >&2
         exit 1
     fi
 done
@@ -86,43 +88,36 @@ if [ ! -f "$SCRIPT_DIR/montrics-capture-gl" ]; then
     exit 1
 fi
 
-install_to_prefix() {
-    local prefix="$1"
-    local manifest_dir="$prefix/.local/share/vulkan/implicit_layer.d"
-    local lib64_dir="$prefix/.local/lib/montrics-capture/lib/x86_64-linux-gnu"
-    local lib32_dir="$prefix/.local/lib/montrics-capture/lib/i386-linux-gnu"
-    local bin_dir="$prefix/.local/bin"
+manifest_dir="$HOME/.local/share/vulkan/implicit_layer.d"
+lib64_dir="$HOME/.local/lib/montrics-capture/lib/x86_64-linux-gnu"
+lib32_dir="$HOME/.local/lib/montrics-capture/lib/i386-linux-gnu"
+bin_dir="$HOME/.local/bin"
 
-    echo "==> Instalando em $prefix ..."
-    mkdir -p "$manifest_dir" "$lib64_dir" "$lib32_dir" "$bin_dir"
+echo "==> Instalando em $HOME ..."
+mkdir -p "$manifest_dir" "$lib64_dir" "$lib32_dir" "$bin_dir"
 
-    cp "$SCRIPT_DIR"/montrics_capture*.json "$manifest_dir/"
+for manifest in "${MANIFESTS[@]}"; do
+    cp "$SCRIPT_DIR/$manifest" "$manifest_dir/$manifest"
+done
 
-    for lib in "${LIBS_64[@]}"; do
-        cp "$SCRIPT_DIR/$lib" "$lib64_dir/$lib"
-    done
+for lib in "${LIBS_64[@]}"; do
+    cp "$BUILD_PATH/$lib" "$lib64_dir/$lib"
+done
 
-    # Os artefatos de 32 bits levam sufixo _32 na origem, mas sao instalados
-    # sem ele: o manifesto (montrics_capture_32.json) e o shim GL esperam
-    # libmontrics_capture_{vk,gl}.so no diretorio i386-linux-gnu.
-    for lib in "${LIBS_64[@]}"; do
-        local src="$SCRIPT_DIR/${lib%.so}_32.so"
-        if [ -f "$src" ]; then
-            cp "$src" "$lib32_dir/$lib"
-        else
-            echo "Aviso: '$src' nao encontrado; $lib (32 bits) nao instalado." >&2
-        fi
-    done
+# Os artefatos de 32 bits levam sufixo _32 na origem, mas sao instalados
+# sem ele: o manifesto (montrics_capture_32.json) e o shim GL esperam
+# libmontrics_capture_{vk,gl}.so no diretorio i386-linux-gnu.
+for lib in "${LIBS_64[@]}"; do
+    src="$BUILD_PATH/${lib%.so}_32.so"
+    if [ -f "$src" ]; then
+        cp "$src" "$lib32_dir/$lib"
+    else
+        echo "Aviso: '$src' nao encontrado; $lib (32 bits) nao instalado." >&2
+    fi
+done
 
-    cp "$SCRIPT_DIR/montrics-capture-gl" "$bin_dir/montrics-capture-gl"
-    chmod +x "$bin_dir/montrics-capture-gl"
-}
-
-install_to_prefix "$HOME"
-
-if [ -d "$STEAM_FLATPAK_DIR" ]; then
-    install_to_prefix "$STEAM_FLATPAK_DIR"
-fi
+cp "$SCRIPT_DIR/montrics-capture-gl" "$bin_dir/montrics-capture-gl"
+chmod +x "$bin_dir/montrics-capture-gl"
 
 echo "==> Instalacao concluida com sucesso!"
 echo "==> Vulkan: ative com MONTRICS_CAPTURE_ENABLE=1 (manifesto em ~/.local/share/vulkan/implicit_layer.d/)."

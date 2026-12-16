@@ -11,3 +11,6 @@ __pycache__/
 # Environments and caches
 .venv/
 .pytest_cache/
+
+# Frame capture build artifacts
+daemon-frame-capture/build/

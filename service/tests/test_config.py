@@ -24,6 +24,7 @@ def test_config_manager_creates_default_yaml_on_first_run(tmp_path):
     assert raw["monitors"] == default_monitors()
     assert raw["monitors"]["gpu"] == {"type": "gpu", "gpu_id": ""}
     assert raw["monitors"]["net"] == {"type": "network", "interfaces": []}
+    assert raw["monitors"]["frame"] == {"type": "frame_udp", "port": 9881}
     assert cfg.monitors == default_monitors()
 
 
@@ -87,3 +88,33 @@ def test_daemon_config_rejects_unknown_monitor_type(tmp_path):
 
     with pytest.raises(ValueError, match="unsupported type"):
         ConfigManager(str(cfg_path)).load()
+
+
+def test_default_monitors_frame_is_frame_udp():
+    assert default_monitors()["frame"] == {"type": "frame_udp", "port": 9881}
+
+
+def test_daemon_config_rejects_vulkan_frame_monitor_type(tmp_path):
+    cfg_path = tmp_path / "config.yml"
+    cfg_path.write_text(
+        yaml.safe_dump({"monitors": {"frame": {"type": "vulkan_frame", "port": 9881}}}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="unsupported type"):
+        ConfigManager(str(cfg_path)).load()
+
+
+def test_daemon_config_ignores_unknown_device_keys():
+    config = DaemonConfig.from_dict({
+        "device": {
+            "temp_unit": "F",
+            "mem_unit": "MB",
+            "freq_unit": "GHz",
+            "serial_port": "/dev/ttyUSB0",
+        },
+    })
+    assert not hasattr(config.device, "temp_unit")
+    assert not hasattr(config.device, "mem_unit")
+    assert not hasattr(config.device, "freq_unit")
+    assert config.device.serial_port == "/dev/ttyUSB0"

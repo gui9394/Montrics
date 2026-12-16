@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from config.models import DaemonConfig, HardwareConfig
@@ -9,7 +8,6 @@ from .component_monitor import ComponentMonitor
 from .cpu.core import build_cpu_provider
 from .frame.core import FrameTelemetry
 from .frame.frame_udp import DEFAULT_FRAME_UDP_PORT, FrameUdpProvider
-from .frame.vulkan_layer import DEFAULT_VULKAN_PORT, VulkanFrameProvider
 from .gpu.factory import build_gpu_provider
 from .memory.core import build_memory_provider
 from .network.core import build_network_provider
@@ -55,16 +53,6 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
             provider=build_network_provider(interfaces=interfaces, monitor_id=monitor_id),
             poll_interval=float(hw.poll_interval) / 1000.0,
             stale_timeout=float(hw.stale_timeout) / 1000.0,
-        )
-
-    def _build_vulkan_frame(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
-        port = cfg.get("port")
-        if port == DEFAULT_VULKAN_PORT and os.environ.get("MONTRICS_LAYER_PORT"):
-            port = None
-        return ComponentMonitor.listening(
-            monitor_id=monitor_id,
-            provider=VulkanFrameProvider(port=port),
-            idle_timeout=2.0,
         )
 
     def _build_frame_udp(monitor_id: str, cfg: Dict[str, Any], hw: HardwareConfig) -> ComponentMonitor:
@@ -122,7 +110,6 @@ def build_default_registry() -> Dict[str, ComponentBuilder]:
         "memory": _build_memory,
         "gpu": _build_gpu,
         "network": _build_network,
-        "vulkan_frame": _build_vulkan_frame,
         "frame_udp": _build_frame_udp,
     }
 

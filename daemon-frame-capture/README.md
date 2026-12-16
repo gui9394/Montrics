@@ -67,13 +67,81 @@ Instalação local (sem nível de sistema), em diretórios que não colidem com
   `~/.local/lib/montrics-capture/lib/i386-linux-gnu/` (32 bits), contendo
   `libmontrics_capture_shim.so`, `libmontrics_capture_gl.so` e
   `libmontrics_capture_vk.so` (com sufixo `_32` na variante de 32 bits).
-- Quando existir o prefixo do Steam Flatpak, o instalador replica os mesmos
-  destinos relativos sob esse prefixo.
+- Wrapper OpenGL: `~/.local/bin/montrics-capture-gl`.
+
+O `install.sh` é somente do host: ele lê os artefatos do diretório de build
+e instala apenas nesses destinos, sem ler, criar, alterar nem remover
+arquivos sob o prefixo do Steam Flatpak
+(`~/.var/app/com.valvesoftware.Steam`). Para uso no Steam Flatpak, use a
+extensão da seção seguinte — não copie arquivos para o prefixo do app.
 
 O manifesto `VK_LAYER_MONTRICS_capture` declara `functions` apontando
 `vkNegotiateLoaderLayerInterfaceVersion`, `enable_environment`
 `MONTRICS_CAPTURE_ENABLE=1` e `disable_environment`
 `MONTRICS_CAPTURE_DISABLE=1`. Nenhum caminho de `vulkan_layer/` é tocado.
+
+## Extensão Flatpak para o Steam Flatpak
+
+A camada também é empacotada como a extensão de runtime Flatpak
+`org.freedesktop.Platform.VulkanLayer.MontricsCapture` (ramo `26.08`, prefixo
+`/usr/lib/extensions/vulkan/MontricsCapture`), consumível pelo Steam Flatpak
+sem escrever nada no prefixo do app. A ativação é somente por launch option
+do jogo (seção abaixo); a instalação nativa do host, descrita acima, continua
+independente.
+
+Todos os artefatos de build ficam em `daemon-frame-capture/build/`
+(inclusive o build e o repositório local da extensão em
+`daemon-frame-capture/build/flatpak/`); nenhum artefato gerado fica na raiz
+de `daemon-frame-capture/`.
+
+Build e instalação, a partir da raiz do repositório:
+
+```sh
+make frame-capture-flatpak-build
+flatpak remote-add --user --no-enumerate --no-gpg-verify montrics-local "file://$PWD/daemon-frame-capture/build/flatpak/repo"
+flatpak install --user montrics-local org.freedesktop.Platform.VulkanLayer.MontricsCapture//26.08
+```
+
+(`make frame-capture-flatpak-build` roda `flatpak-builder` no host, fora do
+agregado `build`; na primeira execução ele baixa as extensões do SDK i386 do
+Flathub.) Para atualizar a extensão depois de uma mudança no código, repita
+o build e o `flatpak install --user`. Para remover a extensão:
+
+```sh
+flatpak uninstall --user org.freedesktop.Platform.VulkanLayer.MontricsCapture//26.08
+```
+
+### Launch options no Steam Flatpak
+
+Em Propriedades do jogo → Opções de inicialização, conforme a API do jogo:
+
+- Vulkan: `MONTRICS_CAPTURE_ENABLE=1 %command%`
+- OpenGL: `/usr/lib/extensions/vulkan/MontricsCapture/bin/montrics-capture-gl %command%`
+
+O wrapper OpenGL precisa do caminho absoluto porque o `PATH` do Steam não
+inclui o `bin/` da extensão — escrever apenas
+`montrics-capture-gl %command%` não encontra o executável.
+
+### Remoção manual de resíduos antigos no prefixo do Steam
+
+Instalações antigas copiavam arquivos para dentro do prefixo do Steam
+Flatpak. O `install.sh` atual não faz mais isso nem limpa esses resíduos:
+remova-os manualmente, se existirem, sob
+`~/.var/app/com.valvesoftware.Steam/.local/`:
+
+- Em `share/vulkan/implicit_layer.d/`: `montrics_capture*.json`,
+  `montrics_telemetry*`, `pcmon_*`, `libVkLayer_pcmon*` e
+  `libVkLayer_montrics*`.
+- Em `bin/`: `montrics-capture-gl` e `montrics-gl`.
+- Em `lib/`: os diretórios `montrics-capture/` e `montrics/`.
+
+Faça a remoção antes de ativar a extensão: manifestos antigos com o mesmo
+nome de layer (`VK_LAYER_MONTRICS_capture`) podem colidir com os da extensão.
+
+**Nunca remova `steamoverlay_*` nem `steamfossilize_*`**: são arquivos do
+próprio Steam (overlay e cache de shaders), não da Montrics, e devem
+permanecer intactos mesmo quando estiverem no mesmo diretório dos resíduos
+acima.
 
 ## Proveniência
 
@@ -141,7 +209,7 @@ python3 daemon-frame-capture/tools/capture_frames.py --port 9881 --seconds 15 --
 (c) Com a camada ativa, rodar o harness:
 
 ```sh
-MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so daemon-frame-capture/egl_damage_harness
+MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/build/libmontrics_capture_shim.so daemon-frame-capture/build/egl_damage_harness
 ```
 
 Expectativa: o harness imprime `KHR ok=32/32 EXT ok=32/32`
@@ -153,13 +221,13 @@ com `seq` contínuo de 1 a 64 (contar com `wc -l /tmp/dfc-egl-damage.jsonl`).
 (d) Sem emissão: repetir a mesma execução com o opt-in inibido,
 
 ```sh
-MONTRICS_CAPTURE_GL_DISABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so daemon-frame-capture/egl_damage_harness
+MONTRICS_CAPTURE_GL_DISABLE=1 LD_PRELOAD=daemon-frame-capture/build/libmontrics_capture_shim.so daemon-frame-capture/build/egl_damage_harness
 ```
 
 e também sem `LD_PRELOAD` (funções reais direto, sem interposição):
 
 ```sh
-daemon-frame-capture/egl_damage_harness
+daemon-frame-capture/build/egl_damage_harness
 ```
 
 Expectativa em ambas as execuções: 0 datagramas novos no JSONL.
@@ -167,7 +235,7 @@ Expectativa em ambas as execuções: 0 datagramas novos no JSONL.
 (e) Sanidade ponta a ponta com aplicativo real, sob o mesmo `LD_PRELOAD`:
 
 ```sh
-MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/libmontrics_capture_shim.so es2gears_wayland
+MONTRICS_CAPTURE_GL_ENABLE=1 LD_PRELOAD=daemon-frame-capture/build/libmontrics_capture_shim.so es2gears_wayland
 ```
 
 Expectativa: `es2gears_wayland` apresenta quadros normalmente (usa
