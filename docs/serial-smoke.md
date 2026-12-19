@@ -42,7 +42,7 @@ Antes de subir o daemon, conferir todos os itens abaixo:
    - layout:
 
      ```yaml
-     layout_file: layouts/grid_6_320x240/layout.yml
+     layout_file: device-layout/grid_6_320x240/layout.yml
      ```
 
    Se algum valor divergir, parar e ajustar manualmente fora deste runbook
@@ -88,7 +88,7 @@ daemon por tempo limitado (15 segundos). O `timeout` encerra o processo ao
 final do prazo, para o smoke não deixar daemon rodando por engano:
 
 ```sh
-cd service && timeout --signal=TERM 15s .venv/bin/python daemon.py
+cd daemon && timeout --signal=TERM 15s .venv/bin/python daemon.py
 ```
 
 Inspecionar as linhas de log emitidas em stdout durante a execução.

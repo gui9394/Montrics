@@ -1,0 +1,16 @@
+#!/bin/sh
+# Wrapper de ativacao da captura OpenGL (shim LD_PRELOAD).
+SHIM='/usr/lib/montrics-capture/$LIB/libmontrics_capture_shim.so'
+
+case ":${LD_PRELOAD:-}:" in
+    *":$SHIM:"*)
+        ;;
+    *)
+        LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$SHIM"
+        ;;
+esac
+export LD_PRELOAD
+
+export MONTRICS_CAPTURE_GL_ENABLE=1
+
+exec "$@"

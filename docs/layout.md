@@ -10,13 +10,13 @@ O ciclo de vida do layout funciona em 4 etapas principais:
 
 ```mermaid
 flowchart LR
-    A["layout.yml + Assets<br/>(layouts/default_320x240)"] --> B["PC Host Service<br/>(Image Converter & YAML Parser)"]
+    A["layout.yml + Assets<br/>(device-layout/default_320x240)"] --> B["PC Host Daemon<br/>(Image Converter & YAML Parser)"]
     B --> C["MessagePack Payload<br/>(Serial 115200 bps)"]
     C --> D["Firmware ESP32<br/>(Dynamic UI LVGL 8)"]
 ```
 
 1. **Definição Declarativa:** O layout é estruturado em YAML contendo as configurações de tela e a lista de `widgets`.
-2. **Processamento de Assets no PC Host:** O serviço em Python (`service/device/image_converter.py`) intercepta o layout, lê os ícones referenciados em `src`, converte-os automaticamente em buffers binários nativos do LVGL 8 (formatos Alpha 8-bit, Alpha 1-bit, RGB565 ou RGBA) e embute os dados binários no próprio payload.
+2. **Processamento de Assets no PC Host:** O daemon em Python (`daemon/device/image_converter.py`) intercepta o layout, lê os ícones referenciados em `src`, converte-os automaticamente em buffers binários nativos do LVGL 8 (formatos Alpha 8-bit, Alpha 1-bit, RGB565 ou RGBA) e embute os dados binários no próprio payload.
 3. **Transmissão Binária via MessagePack:** O layout compilado é serializado em MessagePack e transmitido via porta serial usando um enquadramento binário com cabeçalho mágico (`0xAA 0x55 [uint16 length] [payload]`).
 4. **Construção Dinâmica no Firmware:** O firmware ESP32 recebe o payload, instancia os objetos no LVGL 8 (`lv_label`, `lv_img`, `lv_chart`, `lv_bar`, `lv_obj`), vincula as expressões lógicas de visibilidade (`condition`) e os vínculos de telemetria (`value`), atualizando a tela em tempo real a cada pacote de dados recebido.
 
@@ -24,12 +24,12 @@ flowchart LR
 
 ## 2. Estrutura de Pastas e Localização de Layouts
 
-Um layout customizado **não precisa estar necessariamente dentro da pasta `layouts/`**. Ele pode residir em **qualquer local do sistema de arquivos** (por exemplo, em sua pasta pessoal `~/meu-layout/layout.yml`, em `/etc/montrics/layout.yml` ou em qualquer diretório do projeto).
+Um layout customizado **não precisa estar necessariamente dentro da pasta `device-layout/`**. Ele pode residir em **qualquer local do sistema de arquivos** (por exemplo, em sua pasta pessoal `~/meu-layout/layout.yml`, em `/etc/montrics/layout.yml` ou em qualquer diretório do projeto).
 
-A pasta `layouts/` na raiz do repositório é utilizada para organizar os layouts padrão/nativos fornecidos com o projeto:
+A pasta `device-layout/` na raiz do repositório é utilizada para organizar os layouts padrão/nativos fornecidos com o projeto:
 
 ```
-layouts/
+device-layout/
 └── default_320x240/       # Layout nativo padrão do projeto
     ├── layout.yml         # Arquivo de configuração e definição dos widgets
     └── assets/            # Ícones e recursos visuais locais (PNG, WEBP, etc.)
@@ -339,7 +339,7 @@ O Montrics permite utilizar qualquer arquivo de fonte TrueType (`.ttf`) ou OpenT
 
 ### 6.1. Como Funciona
 
-1. **Rasterização Automática no PC:** Ao carregar o layout, o serviço no PC Host (`service/device/font_converter.py`) lê os arquivos de fonte declarados na seção `fonts:`, computa as métricas tipográficas (`line_height`, `base_line`) e rasteriza os glifos gerando uma tabela de descritores binária compacta (`DynamicGlyphDsc`, 14 bytes por glifo) e um buffer de bitmaps contíguo.
+1. **Rasterização Automática no PC:** Ao carregar o layout, o daemon no PC Host (`daemon/device/font_converter.py`) lê os arquivos de fonte declarados na seção `fonts:`, computa as métricas tipográficas (`line_height`, `base_line`) e rasteriza os glifos gerando uma tabela de descritores binária compacta (`DynamicGlyphDsc`, 14 bytes por glifo) e um buffer de bitmaps contíguo.
 2. **Transmissão Única no Handshake:** A fonte compilada é transmitida via MessagePack no pacote de layout inicial (uma única vez no handshake, ocupando geralmente entre **1.5 KB e 9 KB**).
 3. **Instanciação Nativa em RAM:** O firmware do ESP32 aloca a estrutura `lv_font_t` na memória RAM e implementa busca binária ultra-rápida ($O(\log N)$) para localizar os glifos.
 4. **Fallback Automático:** Caso um caractere não esteja presente no conjunto de caracteres da fonte customizada, o LVGL utiliza automaticamente a fonte `montserrat_10` como fallback seguro.
@@ -490,8 +490,8 @@ Você pode criar a pasta do layout onde for mais conveniente — seja dentro do 
 # Exemplo 1: em pasta de usuário externa
 mkdir -p ~/meu_tema/assets
 
-# Exemplo 2: dentro de layouts/ no projeto
-mkdir -p layouts/meu_layout_custom/assets
+# Exemplo 2: dentro de device-layout/ no projeto
+mkdir -p device-layout/meu_layout_custom/assets
 ```
 
 ### 2. Escrever o `layout.yml`
@@ -504,8 +504,8 @@ Antes mesmo de conectar a placa na porta USB, você pode gerar um PNG fiel ao qu
 python3 scripts/preview_layout.py
 
 # Gerar prévia de layout customizado com ampliação 2x (pixel-perfect)
-python3 scripts/preview_layout.py -l layouts/default_240x320/layout.yml -s 2
-python3 scripts/preview_layout.py -l layouts/grid_320x240/layout.yml -s 2
+python3 scripts/preview_layout.py -l device-layout/default_240x320/layout.yml -s 2
+python3 scripts/preview_layout.py -l device-layout/grid_320x240/layout.yml -s 2
 
 # Visualizar dentro da moldura física do display ESP32-2432S028 (CYD)
 python3 scripts/preview_layout.py --device -s 2
@@ -521,23 +521,23 @@ Utilize o script `test_sender.py` passando o caminho direto (relativo ou absolut
 python scripts/test_sender.py --layout ~/meu_tema/layout.yml --port /dev/ttyUSB0
 
 # Ou apontando para arquivo no repositório
-python scripts/test_sender.py --layout layouts/meu_layout_custom/layout.yml --port /dev/ttyUSB0
+python scripts/test_sender.py --layout device-layout/meu_layout_custom/layout.yml --port /dev/ttyUSB0
 
 # Simular monitor indisponível (_status false): gap nas séries e placeholders visíveis
-python scripts/test_sender.py --layout layouts/default_320x240/layout.yml --offline gpu
+python scripts/test_sender.py --layout device-layout/default_320x240/layout.yml --offline gpu
 
 # Simular daemon antigo (pacote sem _status): comportamento anterior preservado
-python scripts/test_sender.py --layout layouts/default_320x240/layout.yml --no-status
+python scripts/test_sender.py --layout device-layout/default_320x240/layout.yml --no-status
 ```
 
 ### 5. Configurar no Serviço Oficial
-Para que o serviço daemon do Montrics utilize o layout customizado, basta apontar o caminho do arquivo `layout.yml` na configuração (`layout_file` em `service/config/models.py` ou via parâmetro de configuração do serviço):
+Para que o daemon do Montrics utilize o layout customizado, basta apontar o caminho do arquivo `layout.yml` na configuração (`layout_file` em `daemon/config/models.py` ou via parâmetro de configuração do serviço):
 ```python
 # Caminho absoluto para layout externo:
 layout_file = "/home/usuario/meu_tema/layout.yml"
 
 # Ou caminho relativo a partir do projeto:
-layout_file = "layouts/default_320x240/layout.yml"
+layout_file = "device-layout/default_320x240/layout.yml"
 # Layout horizontal em grade 2x2 (CPU, GPU, FPS e NET com gráficos):
-layout_file = "layouts/grid_320x240/layout.yml"
+layout_file = "device-layout/grid_320x240/layout.yml"
 ```

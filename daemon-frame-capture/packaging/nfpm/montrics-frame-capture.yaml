@@ -1,0 +1,74 @@
+name: "montrics-daemon-frame-capture"
+arch: "amd64"
+platform: "linux"
+version: "${VERSION}"
+
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libstdc++6
+      - libgcc-s1
+    recommends:
+      - "libc6:i386"
+      - "libstdc++6:i386"
+      - "libgcc-s1:i386"
+  rpm:
+    depends:
+      - glibc
+      - libstdc++
+      - libgcc
+    recommends:
+      - "glibc(x86-32)"
+      - "libstdc++(x86-32)"
+      - "libgcc(x86-32)"
+
+contents:
+  - src: ./daemon-frame-capture/packaging/nfpm/montrics-capture-gl
+    dst: /usr/bin/montrics-capture-gl
+    file_info:
+      mode: 0755
+
+  - src: ./daemon-frame-capture/packaging/nfpm/montrics_capture.json
+    dst: /usr/share/vulkan/implicit_layer.d/montrics_capture.json
+    file_info:
+      mode: 0644
+
+  - src: ./daemon-frame-capture/packaging/nfpm/montrics_capture_32.json
+    dst: /usr/share/vulkan/implicit_layer.d/montrics_capture_32.json
+    file_info:
+      mode: 0644
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_shim.so
+    dst: /usr/lib/montrics-capture/lib/x86_64-linux-gnu/libmontrics_capture_shim.so
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_gl.so
+    dst: /usr/lib/montrics-capture/lib/x86_64-linux-gnu/libmontrics_capture_gl.so
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_vk.so
+    dst: /usr/lib/montrics-capture/lib/x86_64-linux-gnu/libmontrics_capture_vk.so
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_shim_32.so
+    dst: /usr/lib/montrics-capture/lib/i386-linux-gnu/libmontrics_capture_shim.so
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_gl_32.so
+    dst: /usr/lib/montrics-capture/lib/i386-linux-gnu/libmontrics_capture_gl.so
+
+  - src: ./daemon-frame-capture/build/libmontrics_capture_vk_32.so
+    dst: /usr/lib/montrics-capture/lib/i386-linux-gnu/libmontrics_capture_vk.so
+
+  - src: lib/x86_64-linux-gnu
+    dst: /usr/lib/montrics-capture/lib64
+    type: symlink
+
+  - src: i386-linux-gnu/libmontrics_capture_shim.so
+    dst: /usr/lib/montrics-capture/lib/libmontrics_capture_shim.so
+    type: symlink
+
+  - src: i386-linux-gnu/libmontrics_capture_gl.so
+    dst: /usr/lib/montrics-capture/lib/libmontrics_capture_gl.so
+    type: symlink
+
+  - src: i386-linux-gnu/libmontrics_capture_vk.so
+    dst: /usr/lib/montrics-capture/lib/libmontrics_capture_vk.so
+    type: symlink

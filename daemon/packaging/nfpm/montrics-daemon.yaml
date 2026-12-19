@@ -1,0 +1,68 @@
+name: "montrics-daemon"
+arch: "all"
+platform: "linux"
+version: "${VERSION}"
+
+overrides:
+  deb:
+    depends:
+      - "python3 (>= 3.10)"
+      - "python3-psutil"
+      - "python3-serial"
+      - "python3-yaml"
+      - "python3-msgpack"
+      - "python3-pil"
+  rpm:
+    depends:
+      - "python3 >= 3.10"
+      - "python3-psutil"
+      - "python3-pyserial"
+      - "python3-pyyaml"
+      - "python3-msgpack"
+      - "python3-pillow"
+
+contents:
+  - src: "./daemon/montrics_daemon/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/"
+
+  - src: "./daemon/montrics_daemon/config/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/config/"
+
+  - src: "./daemon/montrics_daemon/device/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/device/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/cpu/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/cpu/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/frame/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/frame/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/gpu/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/gpu/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/memory/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/memory/"
+
+  - src: "./daemon/montrics_daemon/hardware_monitor/network/*.py"
+    dst: "/usr/lib/montrics-daemon/montrics_daemon/hardware_monitor/network/"
+
+  - src: "./daemon/packaging/nfpm/montrics-daemon"
+    dst: "/usr/bin/montrics-daemon"
+    file_info:
+      mode: 0755
+
+  - src: "./daemon/packaging/nfpm/montrics-daemon.service"
+    dst: "/usr/lib/systemd/user/montrics-daemon.service"
+    file_info:
+      mode: 0644
+
+  - src: "./daemon/packaging/nfpm/70-montrics-serial.rules"
+    dst: "/usr/lib/udev/rules.d/70-montrics-serial.rules"
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: "./daemon/packaging/nfpm/postinstall.sh"

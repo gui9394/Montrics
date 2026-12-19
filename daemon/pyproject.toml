@@ -1,0 +1,26 @@
+[project]
+name = "montrics-daemon"
+version = "0.1.0"
+description = "Montrics Host Hardware Monitoring Service"
+readme = "../README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "psutil>=5.9.0",
+    "pyserial>=3.5",
+    "pyyaml>=6.0.1",
+    "msgpack>=1.0.8",
+    "pillow>=10.0.0",
+]
+
+[project.scripts]
+montrics-daemon = "montrics_daemon.daemon:main"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+packages = [{ include = "montrics_daemon" }]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"

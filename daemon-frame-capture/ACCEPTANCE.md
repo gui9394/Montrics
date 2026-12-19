@@ -59,7 +59,7 @@ Testes adicionais com o build final instalado. GL via `montrics-capture-gl`
 
 ## Verificações executadas
 
-- `pillow`/testes: suíte Python afetada com `poetry -C service run pytest`:
+- `pillow`/testes: suíte Python afetada com `poetry -C daemon run pytest`:
   **161 passed** (inclui `test_frame_udp_frames.py`, `test_frame_udp_metrics.py`,
   `test_frame_udp_provider.py`, `test_frame_udp_registry.py`).
 - Build 64 e 32 bits: `make -C daemon-frame-capture 64` e `32`; 3 `.so` ELF 64 e
@@ -107,7 +107,7 @@ Testes adicionais com o build final instalado. GL via `montrics-capture-gl`
 **Resultado: passou** (execução de 15 s com `timeout --signal=TERM 15s`, sem
 erros; placa conectada e layout aceito).
 
-- Comando executado em `service/`:
+- Comando executado em `daemon/`:
   `HOME=/var/home/paulo timeout --signal=TERM 15s .venv/bin/python daemon.py`
   (log em `/tmp/montrics-daemon-smoke2.log`).
 - Configuração carregada de `/var/home/paulo/.config/Montrics/config.yml`
@@ -184,7 +184,7 @@ Sonic Generations também emitiram; Trine 2 e Portal 2 validaram a variante
   executa `flatpak-builder` via `org.flatpak.Builder`
   (`--force-clean --user --default-branch=26.08 --install-deps-from=flathub`)
   usando o manifest versionado
-  `daemon-frame-capture/flatpak/org.freedesktop.Platform.VulkanLayer.MontricsCapture.yml`.
+  `daemon-frame-capture/packaging/flatpak/org.freedesktop.Platform.VulkanLayer.MontricsCapture.yml`.
   O repositório local é exportado em `daemon-frame-capture/build/flatpak/repo`
   e o diretório de build fica fora do git.
 - Extensão instalada no Flatpak de usuário a partir do repositório local:

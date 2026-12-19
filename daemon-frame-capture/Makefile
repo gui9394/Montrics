@@ -11,9 +11,9 @@ LDLIBS = -ldl -lpthread
 BUILD_DIR ?= build
 
 EXT_DEST ?= $(BUILD_DIR)/extension
-EXTENSION_WRAPPER = flatpak/montrics-capture-gl-extension
-EXTENSION_LAYER_JSON = flatpak/montrics_capture_extension.json
-EXTENSION_LAYER_JSON_32 = flatpak/montrics_capture_extension_32.json
+EXTENSION_WRAPPER = packaging/flatpak/montrics-capture-gl-extension
+EXTENSION_LAYER_JSON = packaging/flatpak/montrics_capture_extension.json
+EXTENSION_LAYER_JSON_32 = packaging/flatpak/montrics_capture_extension_32.json
 
 SHIM = $(BUILD_DIR)/libmontrics_capture_shim.so
 GL = $(BUILD_DIR)/libmontrics_capture_gl.so

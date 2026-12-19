@@ -4,7 +4,7 @@ import re
 
 ICONS_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "firmware",
+    "device-firmware",
     "ESP32-2432S028",
     "src",
     "icons",

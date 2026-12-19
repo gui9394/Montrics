@@ -6,9 +6,6 @@
   },
   "remoteUser": "ubuntu",
   "updateRemoteUserUID": false,
-  // Configurado para Podman rootless (+ SELinux).
-  // Para gravar/monitorar o ESP32 via USB dentro do container, conecte a placa e
-  // adicione "--device=/dev/ttyUSB0" (ou a porta correspondente) em runArgs.
   "runArgs": [
     "--userns=keep-id",
     "--security-opt=label=disable",
@@ -17,7 +14,7 @@
   "mounts": [
     "source=montrics-pio-cache,target=/home/ubuntu/.platformio,type=volume"
   ],
-  "postCreateCommand": "poetry -C service sync",
+  "postCreateCommand": "poetry -C daemon sync",
   "customizations": {
     "vscode": {
       "extensions": [
@@ -26,9 +23,9 @@
         "platformio.platformio-ide"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/service/.venv/bin/python",
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/daemon/.venv/bin/python",
         "python.testing.pytestArgs": [
-          "service/tests"
+          "daemon/tests"
         ],
         "python.testing.pytestEnabled": true
       }

@@ -33,19 +33,19 @@ DEFAULT_PORT = '/dev/ttyUSB0'
 DEFAULT_BAUD = 460800
 DEFAULT_LAYOUT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    'layouts',
+    'device-layout',
     'default_320x240',
     'layout.yml'
 )
 
-# Adiciona diretório do serviço ao sys.path para reutilizar utilitários
-_service_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "service")
-if _service_dir not in sys.path:
-    sys.path.insert(0, _service_dir)
+# Adiciona diretório do daemon ao sys.path para reutilizar utilitários
+_daemon_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "daemon")
+if _daemon_dir not in sys.path:
+    sys.path.insert(0, _daemon_dir)
 
 try:
-    from device.image_converter import process_layout_icons
-    from device.font_converter import process_layout_fonts
+    from montrics_daemon.device.image_converter import process_layout_icons
+    from montrics_daemon.device.font_converter import process_layout_fonts
 except ImportError:
     process_layout_icons = None
     process_layout_fonts = None
@@ -97,7 +97,7 @@ def load_layout_payload(layout_file: str) -> dict:
         else:
             raise FileNotFoundError(
                 f"Arquivo de layout não encontrado: '{layout_file}'. "
-                "Informe o caminho direto para o arquivo layout.yml (ex: --layout layouts/default_320x240/layout.yml)"
+                "Informe o caminho direto para o arquivo layout.yml (ex: --layout device-layout/default_320x240/layout.yml)"
             )
     with open(layout_file, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)

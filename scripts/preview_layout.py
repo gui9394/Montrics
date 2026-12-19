@@ -38,7 +38,7 @@ except ImportError:
 
 # Raiz do projeto
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_LAYOUT = os.path.join(ROOT_DIR, "layouts", "default_320x240", "layout.yml")
+DEFAULT_LAYOUT = os.path.join(ROOT_DIR, "device-layout", "default_320x240", "layout.yml")
 
 
 def parse_hex_color(color_str: Optional[str], default: Tuple[int, int, int, int] = (255, 255, 255, 255)) -> Tuple[int, int, int, int]:
@@ -356,10 +356,10 @@ class LayoutRenderer:
         candidates = [
             os.path.join(self.layout_dir, src),
             os.path.join(ROOT_DIR, src),
-            os.path.join(ROOT_DIR, "layouts", "default_320x240", src),
-            os.path.join(ROOT_DIR, "layouts", "default_240x320", src),
-            os.path.join(ROOT_DIR, "layouts", "default_320x240", "fonts", os.path.basename(src)),
-            os.path.join(ROOT_DIR, "firmware", "ESP32-2432S028", ".pio", "libdeps", "esp32dev", "lvgl", "scripts", "built_in_font", "Montserrat-Medium.ttf"),
+            os.path.join(ROOT_DIR, "device-layout", "default_320x240", src),
+            os.path.join(ROOT_DIR, "device-layout", "default_240x320", src),
+            os.path.join(ROOT_DIR, "device-layout", "default_320x240", "fonts", os.path.basename(src)),
+            os.path.join(ROOT_DIR, "device-firmware", "ESP32-2432S028", ".pio", "libdeps", "esp32dev", "lvgl", "scripts", "built_in_font", "Montserrat-Medium.ttf"),
             "/usr/share/fonts/julietaula-montserrat-fonts/Montserrat-Medium.otf",
             "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         ]
@@ -554,8 +554,8 @@ class LayoutRenderer:
         candidates = [
             os.path.join(self.layout_dir, src),
             os.path.join(ROOT_DIR, src),
-            os.path.join(ROOT_DIR, "layouts", "default_320x240", src),
-            os.path.join(ROOT_DIR, "layouts", "default_240x320", src),
+            os.path.join(ROOT_DIR, "device-layout", "default_320x240", src),
+            os.path.join(ROOT_DIR, "device-layout", "default_240x320", src),
         ]
         img_path = None
         for c in candidates:

@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     fonts-dejavu-core \
     gcc-multilib \
+    g++-multilib \
     git \
     libc6-dev-i386 \
     libvulkan-dev \
@@ -21,6 +22,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     udev \
     usbutils \
     && rm -rf /var/lib/apt/lists/*
+
+# nfpm 2.41.1
+RUN DEB_ARCH="$(dpkg --print-architecture)" && \
+    case "${DEB_ARCH}" in \
+        amd64) NFPM_ARCH="x86_64" ;; \
+        arm64) NFPM_ARCH="arm64" ;; \
+        *) echo "Unsupported nfpm architecture: ${DEB_ARCH}" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v2.41.1/nfpm_2.41.1_Linux_${NFPM_ARCH}.tar.gz" \
+        -o /tmp/nfpm.tar.gz && \
+    tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm && \
+    install -m 0755 /tmp/nfpm /usr/local/bin/nfpm && \
+    rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
 
 # Poetry isolado em /opt/poetry (evita conflito com PEP 668 do Ubuntu 24.04)
 RUN python3 -m venv /opt/poetry && \

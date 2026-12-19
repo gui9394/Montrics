@@ -27,7 +27,7 @@ flowchart LR
     subgraph PC_Host["PC Host (Linux / Windows)"]
         Sensors["Sensores do Sistema<br/>(CPU, GPU, RAM)"]
         VK["daemon-frame-capture<br/>(quadros Vulkan/OpenGL)"]
-        Service["Montrics Daemon<br/>(service)"]
+        Service["Montrics Daemon<br/>(daemon)"]
         Sensors --> Service
         VK --> Service
     end
@@ -48,15 +48,15 @@ flowchart LR
 
 ### Componentes Principais
 
-1. **Firmware Embarcado ([`firmware/ESP32-2432S028`](firmware/ESP32-2432S028)):**
+1. **Firmware Embarcado ([`device-firmware/ESP32-2432S028`](device-firmware/ESP32-2432S028)):**
    Firmware desenvolvido em C++ com PlatformIO, TFT_eSPI e LVGL 8. Responsável por responder ao handshake de busca, instanciar dinamicamente os widgets do layout e manter o display atualizado sem bloqueios.
-2. **Serviço Host Daemon ([`service`](service)):**
+2. **Serviço Host Daemon ([`daemon`](daemon)):**
    Aplicativo em segundo plano em Python gerenciado via Poetry. Responsável pela conexão na porta serial configurada em `~/.config/Montrics/config.yml` (`device.serial_port`), coleta contínua dos sensores de hardware e envio periódico dos pacotes.
    > [!NOTE]
    > Os detalhes da arquitetura interna e implementação dos módulos do serviço serão disponibilizados em documentação específica dedicada.
 3. **Captura de Quadros ([`daemon-frame-capture/`](daemon-frame-capture/README.md)):**
    Camada nativa de baixíssima sobrecarga que intercepta presents Vulkan e trocas de buffer OpenGL (GLX/EGL) de jogos e aplicações 3D nativas ou via Proton/Steam e emite um evento por quadro apresentado ao daemon, que calcula FPS, frametime, 1% Low e Frame Generation. Consulte [`daemon-frame-capture/README.md`](daemon-frame-capture/README.md) para o contrato do datagrama, as variáveis de ambiente e os diretórios de instalação.
-4. **Motor de Layouts ([`layouts`](layouts) e [`docs/layout.md`](docs/layout.md)):**
+4. **Motor de Layouts ([`device-layout`](device-layout) e [`docs/layout.md`](docs/layout.md)):**
    Definições em YAML e assets visuais que determinam como as informações são dispostas no display.
 5. **Scripts e Ferramentas ([`scripts`](scripts)):**
    Utilitários de teste, simulação de telemetria e ferramentas auxiliares de conversão gráfica.
@@ -103,6 +103,71 @@ sequenceDiagram
 
 ## Primeiros Passos
 
+### Instalação em Linux por pacotes
+
+Os pacotes oficiais do daemon e da captura de quadros estão disponíveis separadamente:
+
+- `montrics-daemon` (`.deb` / `.rpm`) instala o executável `/usr/bin/montrics-daemon`, o módulo Python em `/usr/lib/montrics-daemon/montrics_daemon/` e o serviço de usuário `montrics-daemon.service`.
+- `montrics-daemon-frame-capture` (`.deb` / `.rpm`) instala o wrapper `/usr/bin/montrics-capture-gl`, as bibliotecas nativas e as camadas Vulkan em `/usr/share/vulkan/implicit_layer.d/`.
+
+Os pacotes podem ser gerados a partir do repositório:
+
+```bash
+make package-daemon            # Gera .deb e .rpm de montrics-daemon em dist/
+make package-frame-capture     # Gera .deb e .rpm de montrics-daemon-frame-capture em dist/
+make package                   # Gera ambos os pacotes
+```
+
+Instale os pacotes gerados conforme a distribuição:
+
+```bash
+# Debian/Ubuntu
+sudo apt install ./dist/montrics-daemon_*.deb
+sudo apt install ./dist/montrics-daemon-frame-capture_*.deb
+
+# Fedora/RHEL
+sudo dnf install ./dist/montrics-daemon-*.rpm
+sudo dnf install ./dist/montrics-daemon-frame-capture-*.rpm
+```
+
+As definições nfpm usadas pelo empacotamento ficam em `daemon/packaging/nfpm/` e `daemon-frame-capture/packaging/nfpm/`; a extensão Flatpak da captura fica em `daemon-frame-capture/packaging/flatpak/`.
+
+Depois de instalar `montrics-daemon`, habilite o daemon por usuário:
+
+```bash
+systemctl --user enable --now montrics-daemon
+```
+
+O pacote instala a regra udev `/usr/lib/udev/rules.d/70-montrics-serial.rules`, com `TAG+="uaccess"` para CH340/CH341, CH9102, CH343, CP210x e Espressif USB Serial/JTAG. Isso concede acesso à sessão local sem exigir o grupo `dialout`.
+
+Nenhum layout de `device-layout/` é embutido nos pacotes: as personalizações devem permanecer sob controle do usuário e não podem ser sobrescritas por uma atualização. Baixe ou copie o layout desejado do repositório para `~/.config/Montrics/`, por exemplo:
+
+```text
+~/.config/Montrics/device-layout/default_320x240/layout.yml
+~/.config/Montrics/meu_layout/layout.yml
+```
+
+Também é possível usar uma pasta local ou um diretório de rede montado. Aponte o arquivo em `~/.config/Montrics/config.yml`:
+
+```yaml
+device:
+  layout_file: "~/.config/Montrics/meu_layout/layout.yml"
+  # Caminhos relativos são resolvidos a partir de ~/.config/Montrics/
+  # layout_file: "device-layout/default_320x240/layout.yml"
+  # layout_file: "/caminho/local/ou/montado/meu_layout/layout.yml"
+```
+
+O campo `device.layout_file` aceita `~`, caminhos relativos a `~/.config/Montrics/` e caminhos absolutos.
+
+O pacote `montrics-daemon-frame-capture` pode ser ativado em jogos Vulkan e OpenGL já com os arquivos instalados no sistema:
+
+```text
+MONTRICS_CAPTURE_ENABLE=1 %command%
+montrics-capture-gl %command%
+```
+
+Para uma instalação local de desenvolvimento, continue usando `./daemon-frame-capture/install.sh`; a extensão Flatpak pode ser construída separadamente com `make frame-capture-flatpak-build`.
+
 ### Fluxo Unificado via `Makefile` (Dentro/Fora do Container, Podman e Docker)
 
 O repositório inclui um [`Makefile`](Makefile) na raiz que detecta automaticamente se você está no host ou dentro do DevContainer Montrics e suporta **Podman** (padrão quando disponível, com flags rootless/SELinux) ou **Docker**:
@@ -115,13 +180,13 @@ make daemon-sync                       # Sincroniza dependências Python (Poetry
 make daemon-tests                      # Executa a suíte de testes Python (pytest)
 make daemon-run                        # Inicia o daemon mapeando rede, serial e ~/.config/Montrics
 make daemon-run-mock                   # Envia telemetria simulada para a placa (test_sender.py)
-make firmware-esp32-2432s028-build     # Compila o firmware ESP32 via PlatformIO
-make firmware-esp32-2432s028-flash     # Grava o firmware no ESP32 via USB serial
+make device-firmware-esp32-2432s028-build     # Compila o firmware ESP32 via PlatformIO
+make device-firmware-esp32-2432s028-flash     # Grava o firmware no ESP32 via USB serial
 make frame-capture-build             # Compila a daemon-frame-capture (64 e 32 bits)
 make frame-capture-flatpak-build       # Constrói a extensão Flatpak da daemon-frame-capture para o Steam Flatpak
 make build                             # Compila daemon-frame-capture e firmware ESP32
-make layout-preview                    # Gera prévia PNG na pasta de $(LAYOUT)
-make layout-preview-all                # Gera prévias PNG dentro de todos os layouts
+make device-layout-preview             # Gera prévia PNG na pasta de $(LAYOUT)
+make device-layout-preview-all         # Gera prévias PNG dentro de todos os layouts
 make spec-validate                     # Valida specs e changes com OpenSpec
 make check                             # Executa daemon-tests + build + spec-validate
 ```
@@ -130,7 +195,7 @@ Variáveis sobrescrevíveis na linha de comando:
 - `CONTAINER_CLI=docker` ou `podman` (auto-detectado por padrão)
 - `USE_CONTAINER=auto|1|0` (`0` força execução nativa no host)
 - `SERIAL_PORT=/dev/ttyUSB0` (padrão detecta `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0` ou fallback)
-- `LAYOUT=layouts/grid_6_320x240/layout.yml` (layout usado em `make layout-preview` e `make daemon-run-mock`)
+- `LAYOUT=device-layout/grid_6_320x240/layout.yml` (layout usado em `make device-layout-preview` e `make daemon-run-mock`)
 
 ### Ambiente de Desenvolvimento Isolado (DevContainer + Podman Rootless)
 
@@ -139,8 +204,8 @@ Para manter o host livre de dependências de desenvolvimento (`gcc-multilib`, `l
 ```bash
 # Dentro do DevContainer, você pode compilar e testar diretamente (ou via `make`):
 make frame-capture-build                      # Compila a daemon-frame-capture (64 e 32 bits)
-poetry -C service run pytest tests              # Executa a suíte de testes do serviço
-pio run -d firmware/ESP32-2432S028              # Compila o firmware do ESP32
+poetry -C daemon run pytest tests              # Executa a suíte de testes do daemon
+pio run -d device-firmware/ESP32-2432S028      # Compila o firmware do ESP32
 ```
 
 - **Upload USB Serial (`pio run -t upload`):** Para evitar falha ao iniciar o container quando a placa não estiver plugada, nenhum `--device` fica fixo por padrão. Quando for gravar no ESP32 dentro do container, conecte a placa e adicione `"--device=/dev/ttyUSB0"` em `runArgs` no [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) (ou faça o upload usando a porta mapeada).
@@ -152,11 +217,11 @@ pio run -d firmware/ESP32-2432S028              # Compila o firmware do ESP32
 
 O firmware é desenvolvido com o **PlatformIO**:
 
-1. Abra a pasta `firmware/ESP32-2432S028` no VS Code com a extensão **PlatformIO IDE** instalada.
+1. Abra a pasta `device-firmware/ESP32-2432S028` no VS Code com a extensão **PlatformIO IDE** instalada.
 2. Conecte a placa ESP32-2432S028 à porta USB do computador.
 3. Compile e envie o binário para a placa:
    ```bash
-   cd firmware/ESP32-2432S028
+   cd device-firmware/ESP32-2432S028
    pio run -t upload
    ```
 4. Ao inicializar, a tela de espera com o logotipo do Montrics será exibida até que o serviço do host estabeleça conexão.
@@ -184,7 +249,7 @@ make frame-capture-flatpak-build  # Constrói a extensão Flatpak para o Steam F
 O serviço gerencia as dependências via **Poetry**:
 
 ```bash
-cd service
+cd daemon
 poetry install
 poetry run python daemon.py
 ```
@@ -199,13 +264,13 @@ Para testar o display, validar novos layouts ou testar a rotação da tela sem p
 
 ```bash
 # Teste com layout padrão
-poetry -C service run python ../scripts/test_sender.py --port /dev/ttyUSB0
+poetry -C daemon run python ../scripts/test_sender.py --port /dev/ttyUSB0
 
 # Teste configurando rotação de tela (landscape, landscape_inverted, portrait, portrait_inverted)
-poetry -C service run python ../scripts/test_sender.py --rotation landscape_inverted
+poetry -C daemon run python ../scripts/test_sender.py --rotation landscape_inverted
 
 # Teste com layout customizado em qualquer pasta
-poetry -C service run python ../scripts/test_sender.py --layout /caminho/para/meu_layout.yml
+poetry -C daemon run python ../scripts/test_sender.py --layout /caminho/para/meu_layout.yml
 ```
 
 ---
@@ -224,14 +289,14 @@ O Montrics permite a criação de telas totalmente personalizadas. Para consulta
 Montrics/
 ├── docs/                      # Documentação técnica do projeto
 │   └── layout.md              # Especificação completa do motor de layout
-├── firmware/                  # Firmware para displays embarcados
+├── device-firmware/           # Firmware para displays embarcados
 │   └── ESP32-2432S028/        # Projeto PlatformIO para Cheap Yellow Display (CYD)
-├── layouts/                   # Layouts oficiais e nativos do projeto
+├── device-layout/             # Layouts oficiais e nativos do projeto
 │   └── default_320x240/       # Layout padrão horizontal de 320x240 pixels
 ├── scripts/                   # Utilitários de desenvolvimento e teste
 │   ├── test_sender.py         # Simulador de telemetria e teste de layout via serial
 │   └── export_lvgl_icon.py    # Utilitário para exportar e validar ícones LVGL
-├── service/                   # Serviço daemon em Python para o PC Host
+├── daemon/                    # Daemon em Python para o PC Host
 │   ├── config/                # Gerenciamento de configurações do daemon
 │   ├── device/                # Comunicação serial e conversor de imagens LVGL
 │   └── hardware_monitor/      # Provedores de métricas de CPU, GPU e quadros
