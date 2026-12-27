@@ -18,13 +18,20 @@ class CpuTelemetry:
     use: int = 0
     clock: int = 0
     temp: int = 0
+    name: str = ""
 
 
 def build_cpu_provider(socket_id: int = 0, monitor_id: str = "") -> TelemetryProvider:
-    if sys.platform.startswith("linux"):
+    from ..platform import host_os
+
+    if host_os() == "linux":
         from .linux import LinuxCpuProvider
 
         return LinuxCpuProvider(socket_id=socket_id)
+    if host_os() == "windows":
+        from .windows import WindowsCpuProvider
+
+        return WindowsCpuProvider(socket_id=socket_id)
     logger.warning(
         "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
         monitor_id,

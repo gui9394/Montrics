@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import struct
+import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -49,6 +50,16 @@ def test_empty_layout_file_resolves_to_default_layout():
     assert layout["screen"]["height"] == 240
 
 
+def _pin_home(monkeypatch, home):
+    """``expanduser`` lê HOME no Linux e USERPROFILE no Windows."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.delenv("MONTRICS_CONFIG", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    if sys.platform == "win32":
+        monkeypatch.setenv("APPDATA", str(home / ".config"))
+
+
 def test_layout_path_expands_tilde(tmp_path, monkeypatch):
     home_layout = tmp_path / "layouts" / "home-layout.yml"
     home_layout.parent.mkdir()
@@ -56,7 +67,7 @@ def test_layout_path_expands_tilde(tmp_path, monkeypatch):
         "screen:\n  width: 320\n  height: 240\n  bg_color: '#000000'\nwidgets: []\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _pin_home(monkeypatch, tmp_path)
 
     mock_provider = MagicMock(spec=HardwareMonitor)
     config = DaemonConfig(device=DeviceConfig(layout_file="~/layouts/home-layout.yml"))
@@ -76,7 +87,7 @@ def test_layout_relative_path_resolves_in_user_config(tmp_path, monkeypatch):
         "screen:\n  width: 320\n  height: 240\n  bg_color: '#111111'\nwidgets: []\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _pin_home(monkeypatch, tmp_path)
 
     mock_provider = MagicMock(spec=HardwareMonitor)
     config = DaemonConfig(device=DeviceConfig(layout_file="custom-layout.yml"))

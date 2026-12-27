@@ -83,7 +83,8 @@ def test_gpu_malformed_id_returns_null_provider_with_error(caplog):
     assert "provedor nulo" in message
 
 
-def test_gpu_missing_pci_device_returns_null_provider_with_error(tmp_path, caplog):
+def test_gpu_missing_pci_device_returns_null_provider_with_error(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
     with caplog.at_level(logging.ERROR, logger="montrics_daemon.hardware_monitor.gpu.factory"):
         provider = build_gpu_provider(
             gpu_id="0000:01:00.0", sysfs_root=str(tmp_path), monitor_id="gpu0"
@@ -99,10 +100,19 @@ def test_gpu_missing_pci_device_returns_null_provider_with_error(tmp_path, caplo
     assert "provedor nulo" in message
 
 
-def test_gpu_unsupported_vendor_returns_null_provider_with_warning(tmp_path, caplog):
-    device_dir = tmp_path / "0000:01:00.0"
-    device_dir.mkdir()
-    (device_dir / "vendor").write_text("0x10de\n")
+def test_gpu_unsupported_vendor_returns_null_provider_with_warning(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    from io import StringIO
+
+    monkeypatch.setattr(
+        "montrics_daemon.hardware_monitor.gpu.factory.os.path.isdir",
+        lambda path: str(path).replace("\\", "/").rstrip("/").endswith("0000:01:00.0"),
+    )
+    monkeypatch.setattr(
+        "montrics_daemon.hardware_monitor.gpu.factory.open",
+        lambda *args, **kwargs: StringIO("0x8086\n"),
+        raising=False,
+    )
 
     with caplog.at_level(logging.WARNING, logger="montrics_daemon.hardware_monitor.gpu.factory"):
         provider = build_gpu_provider(
@@ -113,7 +123,7 @@ def test_gpu_unsupported_vendor_returns_null_provider_with_warning(tmp_path, cap
     warnings = _records(caplog, logging.WARNING, "montrics_daemon.hardware_monitor.gpu.factory")
     assert len(warnings) == 1
     message = warnings[0].getMessage()
-    assert "0x10de" in message
+    assert "0x8086" in message
     assert "0000:01:00.0" in message
     assert "provedor nulo" in message
 

@@ -10,7 +10,7 @@ logger = logging.getLogger("montrics_daemon.hardware_monitor.network.core")
 @dataclass
 class NetworkTelemetry:
     """
-    Network throughput telemetry returned by LinuxNetworkProvider.
+    Network throughput telemetry returned by PsutilNetworkProvider.
     Values are provided in KB/s:
     - down: Download throughput in KB/s
     - up: Upload throughput in KB/s
@@ -24,10 +24,12 @@ def build_network_provider(
     interfaces: Optional[Sequence[str]] = None,
     monitor_id: str = "",
 ) -> TelemetryProvider:
-    if sys.platform.startswith("linux"):
-        from .linux import LinuxNetworkProvider
+    from ..platform import host_os
 
-        return LinuxNetworkProvider(interfaces)
+    if host_os() in ("linux", "windows"):
+        from .host import PsutilNetworkProvider
+
+        return PsutilNetworkProvider(interfaces)
     logger.warning(
         "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
         monitor_id,

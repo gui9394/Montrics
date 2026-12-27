@@ -84,6 +84,45 @@ def decode_frame(ser: serial.Serial, timeout: float = 1.0) -> dict:
     return {}
 
 
+def layout_candidate_paths(layout_file: str) -> list[str]:
+    """Caminhos consultados para achar o layout.yml, na mesma ordem do envio serial."""
+    expanded_path = os.path.expanduser(layout_file)
+    if os.path.isabs(expanded_path):
+        return [expanded_path]
+
+    normalized_layout_path = os.path.normpath(expanded_path)
+    if normalized_layout_path == "layouts" or normalized_layout_path.startswith("layouts" + os.sep):
+        return []
+
+    daemon_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    repo_dir = os.path.dirname(daemon_dir)
+    from ..config.manager import resolve_config_path
+
+    config_dir = os.path.dirname(resolve_config_path())
+    candidate_paths = [
+        os.path.abspath(expanded_path),
+        os.path.join(config_dir, expanded_path),
+        os.path.join(daemon_dir, expanded_path),
+        os.path.join(repo_dir, expanded_path),
+    ]
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidate_paths:
+        candidate = os.path.abspath(candidate)
+        if candidate not in seen:
+            seen.add(candidate)
+            candidates.append(candidate)
+    return candidates
+
+
+def resolve_layout_file(layout_file: str) -> Optional[str]:
+    """Devolve o primeiro layout.yml que existe, ou None."""
+    for candidate in layout_candidate_paths(layout_file):
+        if os.path.isfile(candidate):
+            return os.path.abspath(candidate)
+    return None
+
+
 class SerialDevice:
     def __init__(self, data_provider: HardwareMonitor, config: DaemonConfig):
         self.data_provider = data_provider
@@ -97,37 +136,8 @@ class SerialDevice:
 
     def get_layout_payload(self) -> Dict[str, Any]:
         layout_path = self.config.device.layout_file or "device-layout/default_320x240/layout.yml"
-        expanded_path = os.path.expanduser(layout_path)
-
-        if os.path.isabs(expanded_path):
-            candidates = [expanded_path]
-        else:
-            normalized_layout_path = os.path.normpath(expanded_path)
-            if normalized_layout_path == "layouts" or normalized_layout_path.startswith("layouts" + os.sep):
-                candidates = []
-            else:
-                daemon_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-                repo_dir = os.path.dirname(daemon_dir)
-                config_dir = os.path.expanduser("~/.config/Montrics")
-                candidate_paths = [
-                    os.path.abspath(expanded_path),
-                    os.path.join(config_dir, expanded_path),
-                    os.path.join(daemon_dir, expanded_path),
-                    os.path.join(repo_dir, expanded_path),
-                ]
-                candidates = []
-                seen = set()
-                for candidate in candidate_paths:
-                    candidate = os.path.abspath(candidate)
-                    if candidate not in seen:
-                        seen.add(candidate)
-                        candidates.append(candidate)
-
-        resolved_file = None
-        for p in candidates:
-            if os.path.isfile(p):
-                resolved_file = os.path.abspath(p)
-                break
+        candidates = layout_candidate_paths(layout_path)
+        resolved_file = resolve_layout_file(layout_path)
 
         if resolved_file:
             try:

@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  daemon-tests:
+    name: daemon tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        run: python -m pip install poetry==2.4.1
+
+      - name: Install daemon
+        working-directory: daemon
+        run: poetry install --no-interaction --no-ansi
+
+      - name: Test daemon
+        working-directory: daemon
+        run: poetry run pytest tests
+
+  frame-capture:
+    name: frame-capture build (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            gcc-multilib \
+            g++-multilib \
+            libc6-dev-i386 \
+            libvulkan-dev
+
+      - name: Build 64-bit and 32-bit capture libraries
+        run: make -C daemon-frame-capture clean all 32
+
+  firmware:
+    name: esp32 firmware (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('device-firmware/ESP32-2432S028/platformio.ini') }}
+          restore-keys: pio-
+
+      - name: Install PlatformIO
+        run: python -m pip install platformio
+
+      - name: Build ESP32-2432S028 firmware
+        run: pio run -d device-firmware/ESP32-2432S028 -e esp32dev

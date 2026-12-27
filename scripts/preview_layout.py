@@ -334,9 +334,16 @@ class LayoutRenderer:
 
         payload = {
             "type": "data",
-            "cpu": {"use": 45, "clock": 4200, "temp": 62},
+            "cpu": {"use": 45, "clock": 4200, "temp": 62, "name": "Intel Core i5-11600K"},
             "ram": {"use": 8602, "swap": 512},
-            "gpu": {"use": 78, "clock": 2350, "temp": 58, "vram_use": 4915, "vram_shared": 1024},
+            "gpu": {
+                "use": 78,
+                "clock": 2350,
+                "temp": 58,
+                "vram_use": 4915,
+                "vram_shared": 1024,
+                "name": "AMD RX 6600XT",
+            },
             "frame": {
                 "fps_app": fps_app,
                 "fps_app_min": fps_app_min,
@@ -667,6 +674,14 @@ class LayoutRenderer:
 
         img.alpha_composite(overlay, (px, py))
 
+    def _monitor_unavailable(self, key: Optional[str]) -> bool:
+        """Igual ao firmware: `_status.<monitor>` falso vira ponto NONE e a série sai da curva."""
+        status = self.data.get("_status")
+        if not isinstance(status, dict) or not key:
+            return False
+        flag = status.get(str(key).split(".", 1)[0])
+        return flag is False
+
     def _generate_series_curve(self, key: str, base_val: float, points_cnt: int) -> List[float]:
         """Gera histórico realista de pontos para gráficos quando apenas valor instantâneo está disponível."""
         # Se os dados contiverem uma lista direta de histórico, utiliza-a
@@ -766,6 +781,8 @@ class LayoutRenderer:
                 continue
 
             key, second_key, second_sign, has_math, scale, offset = parse_linear_expr(val_expr)
+            if self._monitor_unavailable(key):
+                continue
             raw_val = resolve_key(self.data, key)
             if isinstance(raw_val, list) and raw_val:
                 raw_val2 = resolve_key(self.data, second_key) if second_key is not None else None
@@ -1055,7 +1072,7 @@ def main():
 
     # 6. Salva o PNG
     final_img.save(out_path, format="PNG")
-    print(f"✓ Prévia gerada com sucesso: {os.path.abspath(out_path)}")
+    print(f"Prévia gerada com sucesso: {os.path.abspath(out_path)}")
     print(f"  • Resolução da tela: {renderer.width}x{renderer.height} px")
     print(f"  • Resolução da imagem: {final_img.width}x{final_img.height} px (escala: {args.scale}x)")
     print(f"  • Frame Generation (frame.fg_active): {resolve_key(renderer.data, 'frame.fg_active')}")

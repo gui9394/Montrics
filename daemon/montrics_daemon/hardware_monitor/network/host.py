@@ -1,3 +1,5 @@
+"""Vazão de rede via psutil. O mesmo algoritmo vale no Linux e no Windows."""
+
 import logging
 import time
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -7,15 +9,20 @@ import psutil
 from ..base import TelemetryProvider
 from .core import NetworkTelemetry
 
-logger = logging.getLogger("montrics_daemon.hardware_monitor.network.linux")
+logger = logging.getLogger("montrics_daemon.hardware_monitor.network.host")
 
 
-class LinuxNetworkProvider(TelemetryProvider):
-    """
-    Linux network throughput provider using psutil per-NIC counters.
-    Measures only the interfaces configured in `interfaces`.
-    """
+def _is_loopback(name: str) -> bool:
+    lowered = name.lower()
+    return lowered == "lo" or lowered.startswith("loopback")
 
+
+def _visible_interfaces(names) -> List[str]:
+    return sorted(name for name in names if not _is_loopback(name))
+
+
+class PsutilNetworkProvider(TelemetryProvider):
+    """Mede a vazão só das interfaces configuradas, em KB/s."""
 
     def __init__(self, interfaces: Optional[Sequence[str]] = None):
         super().__init__(NetworkTelemetry)
@@ -33,7 +40,7 @@ class LinuxNetworkProvider(TelemetryProvider):
             counters = {}
 
         if not self.interfaces:
-            available = sorted(iface for iface in counters.keys() if iface != "lo")
+            available = _visible_interfaces(counters.keys())
             logger.warning(
                 "interfaces is not configured for net monitor in config.yml. "
                 "Please specify interfaces (available: %s).",
@@ -49,7 +56,7 @@ class LinuxNetworkProvider(TelemetryProvider):
         self._prev_time = now
 
         if not self._prev_counters:
-            available = sorted(iface for iface in counters.keys() if iface != "lo")
+            available = _visible_interfaces(counters.keys())
             logger.warning(
                 "None of the configured net interfaces (%s) were found at startup (available: %s).",
                 ", ".join(self.interfaces),
@@ -57,7 +64,7 @@ class LinuxNetworkProvider(TelemetryProvider):
             )
             self._warned_missing = True
         else:
-            logger.info("Initialized LinuxNetworkProvider for interfaces: %s", self.interfaces)
+            logger.info("Initialized PsutilNetworkProvider for interfaces: %s", self.interfaces)
 
     def read(self) -> NetworkTelemetry:
         if not self.interfaces:
@@ -109,7 +116,7 @@ class LinuxNetworkProvider(TelemetryProvider):
         self._prev_time = now
 
         if not any_present and not self._warned_missing:
-            available = sorted(iface for iface in counters.keys() if iface != "lo")
+            available = _visible_interfaces(counters.keys())
             logger.warning(
                 "Configured net interfaces (%s) not found (available: %s).",
                 ", ".join(self.interfaces),

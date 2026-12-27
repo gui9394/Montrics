@@ -11,9 +11,9 @@ from montrics_daemon.hardware_monitor.frame.frame_udp import FrameUdpProvider
 from montrics_daemon.hardware_monitor.gpu.core import GpuTelemetry
 from montrics_daemon.hardware_monitor.gpu.linux_amd import AmdLinuxGpuProvider
 from montrics_daemon.hardware_monitor.memory.core import MemoryTelemetry
-from montrics_daemon.hardware_monitor.memory.linux import LinuxMemoryProvider
+from montrics_daemon.hardware_monitor.memory.host import PsutilMemoryProvider
 from montrics_daemon.hardware_monitor.network.core import NetworkTelemetry
-from montrics_daemon.hardware_monitor.network.linux import LinuxNetworkProvider
+from montrics_daemon.hardware_monitor.network.host import PsutilNetworkProvider
 
 
 
@@ -34,11 +34,11 @@ def _zero_payload(telemetry_type):
 
 
 ZERO_CASES = [
-    (CpuTelemetry, {"use": 0, "clock": 0, "temp": 0}),
+    (CpuTelemetry, {"use": 0, "clock": 0, "temp": 0, "name": ""}),
     (MemoryTelemetry, {"use": 0, "swap": 0}),
     (
         GpuTelemetry,
-        {"use": 0, "clock": 0, "temp": 0, "vram_use": 0, "vram_shared": 0},
+        {"use": 0, "clock": 0, "temp": 0, "vram_use": 0, "vram_shared": 0, "name": ""},
     ),
     (NetworkTelemetry, {"down": 0, "up": 0}),
     (
@@ -70,6 +70,7 @@ SAMPLE_CASES = [
             "temp": 70,
             "vram_use": 4096,
             "vram_shared": 1024,
+            "name": "",
         },
     ),
     (
@@ -128,9 +129,9 @@ def test_sample_payload_keeps_zero_schema_keys_and_types(sample, expected):
     ("provider_cls", "telemetry_type"),
     [
         (LinuxCpuProvider, CpuTelemetry),
-        (LinuxMemoryProvider, MemoryTelemetry),
+        (PsutilMemoryProvider, MemoryTelemetry),
         (AmdLinuxGpuProvider, GpuTelemetry),
-        (LinuxNetworkProvider, NetworkTelemetry),
+        (PsutilNetworkProvider, NetworkTelemetry),
         (FrameUdpProvider, FrameTelemetry),
     ],
 )
@@ -146,9 +147,9 @@ def test_public_providers_declare_canonical_telemetry_type(
     "provider_cls",
     [
         LinuxCpuProvider,
-        LinuxMemoryProvider,
+        PsutilMemoryProvider,
         AmdLinuxGpuProvider,
-        LinuxNetworkProvider,
+        PsutilNetworkProvider,
         FrameUdpProvider,
     ],
 )

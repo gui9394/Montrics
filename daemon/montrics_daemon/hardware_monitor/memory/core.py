@@ -19,10 +19,12 @@ class MemoryTelemetry:
 
 
 def build_memory_provider(monitor_id: str = "") -> TelemetryProvider:
-    if sys.platform.startswith("linux"):
-        from .linux import LinuxMemoryProvider
+    from ..platform import host_os
 
-        return LinuxMemoryProvider()
+    if host_os() in ("linux", "windows"):
+        from .host import PsutilMemoryProvider
+
+        return PsutilMemoryProvider()
     logger.warning(
         "Monitor '%s' sem implementação para a plataforma %s; usando provedor nulo.",
         monitor_id,

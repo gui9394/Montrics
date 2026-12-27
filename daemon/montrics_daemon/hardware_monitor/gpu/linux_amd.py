@@ -4,9 +4,12 @@ import os
 import re
 from typing import Optional
 
+from ..names import clean_hardware_name
 from .core import GpuProvider, GpuTelemetry
 
 logger = logging.getLogger("montrics_daemon.hardware_monitor.gpu.linux.amd")
+
+AMDGPU_IDS_PATH = "/usr/share/libdrm/amdgpu.ids"
 
 
 def _read_file(path: str, default: str = "") -> str:
@@ -18,6 +21,24 @@ def _read_file(path: str, default: str = "") -> str:
     except Exception:
         logger.error("Error reading sysfs file: %s", path, exc_info=True)
         return default
+
+
+def _name_from_ids(device: Optional[str], revision: Optional[str]) -> str:
+    """Nome na tabela do libdrm, indexada por ``device`` e ``revision`` do sysfs."""
+    if not device or not revision:
+        return ""
+    try:
+        wanted = (int(device, 16), int(revision, 16))
+        with open(AMDGPU_IDS_PATH, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                fields = [field.strip() for field in line.split(",", 2)]
+                if len(fields) != 3 or fields[0].startswith("#"):
+                    continue
+                if (int(fields[0], 16), int(fields[1], 16)) == wanted:
+                    return fields[2]
+    except (OSError, ValueError):
+        return ""
+    return ""
 
 
 class AmdLinuxGpuProvider(GpuProvider):
@@ -35,6 +56,7 @@ class AmdLinuxGpuProvider(GpuProvider):
         if device_dir is None:
             device_dir = os.path.join("/sys/bus/pci/devices", gpu_id)
         self.device_dir = device_dir
+        self._name: Optional[str] = None
         if hwmon_dir is None:
             hwmon_paths = sorted(
                 glob.glob(os.path.join(device_dir, "hwmon", "hwmon*"))
@@ -135,6 +157,22 @@ class AmdLinuxGpuProvider(GpuProvider):
     def _get_vram_shared_bytes(self) -> int:
         return self._read_sysfs_bytes("mem_info_gtt_used")
 
+    def _get_name(self) -> str:
+        if self._name is None:
+            self._name = self._resolve_name()
+        return self._name
+
+    def _resolve_name(self) -> str:
+        if not self.device_dir:
+            return ""
+        product = _read_file(os.path.join(self.device_dir, "product_name"))
+        if not product:
+            product = _name_from_ids(
+                _read_file(os.path.join(self.device_dir, "device")),
+                _read_file(os.path.join(self.device_dir, "revision")),
+            )
+        return clean_hardware_name(product or "AMD GPU")
+
     def read(self) -> GpuTelemetry:
         return GpuTelemetry(
             use=self._get_gpu_use(),
@@ -142,4 +180,5 @@ class AmdLinuxGpuProvider(GpuProvider):
             temp=int(self._get_gpu_temp()),
             vram_use=round(self._get_vram_bytes() / (1024**2)),
             vram_shared=round(self._get_vram_shared_bytes() / (1024**2)),
+            name=self._get_name(),
         )

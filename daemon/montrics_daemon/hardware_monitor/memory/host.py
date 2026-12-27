@@ -1,20 +1,20 @@
+"""RAM e swap via psutil. O mesmo algoritmo vale no Linux e no Windows."""
+
 import logging
+
 import psutil
 
 from ..base import TelemetryProvider
 from .core import MemoryTelemetry
 
-logger = logging.getLogger("montrics_daemon.hardware_monitor.memory.linux")
+logger = logging.getLogger("montrics_daemon.hardware_monitor.memory.host")
 
 
-class LinuxMemoryProvider(TelemetryProvider):
-    """
-    Linux memory telemetry provider reading RAM and Swap usage via psutil.
-    """
+class PsutilMemoryProvider(TelemetryProvider):
+    """Lê RAM e swap em uso com ``psutil`` e publica megabytes."""
 
     def __init__(self) -> None:
         super().__init__(MemoryTelemetry)
-
 
     def _get_ram_bytes(self) -> int:
         try:

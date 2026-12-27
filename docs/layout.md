@@ -460,11 +460,13 @@ O serviço Montrics (`service`) disponibiliza as seguintes chaves de telemetria 
 | `cpu_use` | `int` | Percentual de uso global da CPU (0 a 100) | `45` |
 | `cpu_clock` | `int` | Frequência máxima/média de operação da CPU (MHz) | `4200` |
 | `cpu_temp` | `int` | Temperatura do processador (°C) | `62` |
+| `cpu.name` | `str` | Nome do processador, até 20 caracteres | `Intel i5-10400F` |
 | `ram_use` | `int` | Memória RAM utilizada pelo sistema em Megabytes / MiB (`bytes / 1024^2`) | `8602` |
 | `ram_swap` | `int` | Memória Swap utilizada pelo sistema em Megabytes / MiB (`bytes / 1024^2`) | `512` |
 | `gpu_use` | `int` | Percentual de utilização da GPU (0 a 100) | `98` |
 | `gpu_clock` | `int` | Clock atual do núcleo da GPU (MHz) | `2350` |
 | `gpu_temp` | `int` | Temperatura do chip gráfico (°C) | `58` |
+| `gpu.name` | `str` | Nome da placa de vídeo, até 20 caracteres | `NVIDIA RTX 3060` |
 | `vram_use` | `int` | Memória de vídeo dedicada (`mem_info_vram_used`) em Megabytes / MiB (`bytes / 1024^2`) | `4096` |
 | `vram_shared` | `int` | Memória compartilhada de GPU / GTT (`mem_info_gtt_used`) em Megabytes / MiB (`bytes / 1024^2`) | `1024` |
 | `fps_app` | `int` | Taxa de quadros gerada pela engine da aplicação | `75` |
@@ -513,6 +515,14 @@ python3 scripts/preview_layout.py --device -s 2
 # Testar com Frame Generation desativado (validação de regras condicionais)
 python3 scripts/preview_layout.py --no-fg
 ```
+
+Os números desse PNG são de exemplo. Para rodar a mesma leitura no console, sem abrir a serial e sem gerar imagem:
+
+```bash
+PYTHONPATH=daemon python -m montrics_daemon.preview
+```
+
+No Windows, depois de instalar o daemon no `.venv` (veja o README): `.\.venv\Scripts\python.exe -m montrics_daemon.preview`. O subtítulo de CPU e GPU do `default_320x240` usa `cpu.name` e `gpu.name`, preenchidos pelo daemon com o nome informado pelo sistema.
 
 ### 4. Testar via Script de Simulação Serial
 Utilize o script `test_sender.py` passando o caminho direto (relativo ou absoluto) para o seu `layout.yml`:

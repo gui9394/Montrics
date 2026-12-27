@@ -285,8 +285,11 @@ class LinuxCpuProvider(TelemetryProvider):
         return 0
 
     def read(self) -> CpuTelemetry:
+        from ..names import read_cpu_name
+
         return CpuTelemetry(
             use=self._get_cpu_use(),
             clock=int(self._get_cpu_clock()),
             temp=int(self._get_cpu_temp()),
+            name=read_cpu_name(),
         )

@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -22,6 +23,10 @@ STEAM_PRELOAD = (
 _ABSENT = object()
 
 
+@unittest.skipUnless(
+    sys.platform.startswith("linux"),
+    "montrics-capture-gl é um script shell e só executa no Linux",
+)
 class TestFrameCaptureWrapper(unittest.TestCase):
     """Teste black-box do wrapper real, sem carregar o shim.
 

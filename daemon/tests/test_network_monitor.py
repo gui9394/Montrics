@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from montrics_daemon.hardware_monitor.network.core import NetworkTelemetry, build_network_provider
-from montrics_daemon.hardware_monitor.network.linux import LinuxNetworkProvider
+from montrics_daemon.hardware_monitor.network.host import PsutilNetworkProvider
 
 
 def _nic(rx: int, tx: int):
@@ -12,9 +12,9 @@ def _nic(rx: int, tx: int):
 
 def test_network_provider_warns_and_returns_zero_when_unconfigured(caplog):
     counters = {"lo": _nic(100, 100), "enp4s0": _nic(1000, 500), "docker0": _nic(50, 50)}
-    with patch("montrics_daemon.hardware_monitor.network.linux.psutil.net_io_counters", return_value=counters):
-        with caplog.at_level("WARNING", logger="montrics_daemon.hardware_monitor.network.linux"):
-            provider = LinuxNetworkProvider([])
+    with patch("montrics_daemon.hardware_monitor.network.host.psutil.net_io_counters", return_value=counters):
+        with caplog.at_level("WARNING", logger="montrics_daemon.hardware_monitor.network.host"):
+            provider = PsutilNetworkProvider([])
             tel = provider.read()
 
     assert tel.down == 0
@@ -39,8 +39,8 @@ def test_network_provider_sums_only_configured_interfaces_ignoring_virtual():
         "wlp5s0": _nic(302_400, 71_200),   # +102400 rx, +51200 tx
     }
 
-    with patch("montrics_daemon.hardware_monitor.network.linux.psutil.net_io_counters", side_effect=[t0, t1]), \
-         patch("montrics_daemon.hardware_monitor.network.linux.time.monotonic", side_effect=[10.0, 12.0]):
+    with patch("montrics_daemon.hardware_monitor.network.host.psutil.net_io_counters", side_effect=[t0, t1]), \
+         patch("montrics_daemon.hardware_monitor.network.host.time.monotonic", side_effect=[10.0, 12.0]):
         provider = build_network_provider(["enp4s0", "wlp5s0"])
         collected = provider.read()
 
@@ -59,9 +59,9 @@ def test_network_provider_handles_counter_reset_and_missing_interface():
     t3 = {"enp4s0": _nic(10_000, 5_000)}  # re-establishes baseline
     t4 = {"enp4s0": _nic(20_240, 10_120)}  # +10240 rx, +5120 tx over 1.0s
 
-    with patch("montrics_daemon.hardware_monitor.network.linux.psutil.net_io_counters", side_effect=[t0, t1, t2, t3, t4]), \
-         patch("montrics_daemon.hardware_monitor.network.linux.time.monotonic", side_effect=[0.0, 1.0, 2.0, 3.0, 4.0]):
-        provider = LinuxNetworkProvider(["enp4s0"])
+    with patch("montrics_daemon.hardware_monitor.network.host.psutil.net_io_counters", side_effect=[t0, t1, t2, t3, t4]), \
+         patch("montrics_daemon.hardware_monitor.network.host.time.monotonic", side_effect=[0.0, 1.0, 2.0, 3.0, 4.0]):
+        provider = PsutilNetworkProvider(["enp4s0"])
         tel_reset = provider.read()
         tel_missing = provider.read()
         tel_rebaseline = provider.read()

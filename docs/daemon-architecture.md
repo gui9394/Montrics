@@ -60,17 +60,17 @@ flowchart TB
 
   subgraph FACT["Factories de providers"]
     FAC["build_cpu_provider · build_memory_provider<br/>build_network_provider · build_gpu_provider"]
-    GPUFAC["gpu/factory.py: SO → vendor PCI → implementação<br/>AMD 0x1002 → AmdLinuxGpuProvider"]
-    FALL["SO não-Linux → provedor nulo (TelemetryProvider) + WARNING"]
+    GPUFAC["gpu/factory.py: SO → id/vendor → implementação<br/>Linux AMD 0x1002 → AmdLinuxGpuProvider<br/>NVIDIA nvml:N ou vendor 0x10de → NvmlGpuProvider"]
+    FALL["SO fora de Linux/Windows → provedor nulo (TelemetryProvider) + WARNING"]
     FAC --> GPUFAC
     FAC --> FALL
   end
 
   subgraph PROV["TelemetryProvider — open() · read() · close() · schema()"]
-    PCPU["LinuxCpuProvider<br/>use, clock, temp"]
-    PMEM["LinuxMemoryProvider<br/>use, swap"]
-    PGPU["AmdLinuxGpuProvider (AMD)<br/>gpu_id PCI fixo · use, clock, temp, vram_use, vram_shared"]
-    PNET["LinuxNetworkProvider<br/>down, up"]
+    PCPU["LinuxCpuProvider / WindowsCpuProvider<br/>use, clock, temp, name"]
+    PMEM["PsutilMemoryProvider<br/>use, swap"]
+    PGPU["AmdLinuxGpuProvider ou NvmlGpuProvider<br/>use, clock, temp, vram_use, vram_shared, name"]
+    PNET["PsutilNetworkProvider<br/>down, up"]
     PUDF["FrameUdpProvider (frame_udp) — provedor único de frames<br/>UDP {pid, seq, t_ns} → FrameTelemetry no daemon"]
     PNULL["TelemetryProvider nulo<br/>schema zerado"]
   end
@@ -129,8 +129,8 @@ flowchart TB
 | `ComponentRegistry` | `daemon/montrics_daemon/hardware_monitor/hardware_monitor.py` | Resolver `type` (`cpu`, `memory`, `gpu`, `network`, `frame_udp`) → builder via `create_component`; `frame_udp` (`port`, `pid`, `window_ms`, `fps_window_ms`, `sample_interval_ms` opcionais) valida as faixas no builder → ERROR + provedor nulo `TelemetryProvider(FrameTelemetry)` quando inválidos |
 | `ComponentMonitor` | `daemon/montrics_daemon/hardware_monitor/component_monitor.py` | Thread, single-flight, expiração e publicação thread-safe |
 | `TelemetryProvider` | `daemon/montrics_daemon/hardware_monitor/base.py` | Contrato `open`/`read`/`close` + `schema()`; a instância direta `TelemetryProvider(<Dataclass>)` é o provedor nulo (schema zerado) |
-| Factories de providers | `daemon/montrics_daemon/hardware_monitor/cpu/core.py`, `memory/core.py`, `network/core.py`, `gpu/factory.py` | `build_cpu_provider`, `build_memory_provider`, `build_network_provider`, `build_gpu_provider` (gpu: SO → vendor PCI → implementação); SO não-Linux degrada com log (WARNING) + provedor nulo |
-| Providers diretos | `daemon/montrics_daemon/hardware_monitor/cpu/linux.py`, `memory/linux.py`, `network/linux.py`, `gpu/linux_amd.py`, `frame/core.py`, `frame/frame_udp.py`, `frame/udp_frames.py` | `LinuxCpuProvider`, `LinuxMemoryProvider`, `LinuxNetworkProvider`, `AmdLinuxGpuProvider`, `FrameProvider` → `FrameUdpProvider` (`frame_udp`, provedor único de frames: deriva frametime/FPS/1% low no daemon a partir de `{pid, seq, t_ns}`, `fg_active=False`) |
+| Factories de providers | `daemon/montrics_daemon/hardware_monitor/platform.py`, `cpu/core.py`, `memory/core.py`, `network/core.py`, `gpu/factory.py` | `host_os()` escolhe o provedor. CPU: Linux ou Windows. RAM e rede: `psutil` nos dois. GPU: AMD por sysfs no Linux, NVIDIA por NVML (`nvml:<índice>` ou, no Linux, PCI vendor `0x10de`). Outro SO degrada com WARNING + provedor nulo |
+| Providers diretos | `cpu/linux.py`, `cpu/windows.py`, `memory/host.py`, `network/host.py`, `gpu/linux_amd.py`, `gpu/nvml.py`, `frame/frame_udp.py` | `LinuxCpuProvider`, `WindowsCpuProvider`, `PsutilMemoryProvider`, `PsutilNetworkProvider`, `AmdLinuxGpuProvider`, `NvmlGpuProvider`, `FrameUdpProvider` |
 | `SerialDevice` | `daemon/montrics_daemon/device/serial_device.py` | Handshake, layout e envio periódico MessagePack |
 | Conversores | `daemon/montrics_daemon/device/image_converter.py`, `font_converter.py` | Assets → buffers nativos LVGL |
 
@@ -149,5 +149,10 @@ flowchart TB
 - **Limite de payload:** só o layout tem guarda explícita (`MAX_FIRMWARE_RX_BYTES = 49152`); frames de telemetria são pequenos por construção.
 - **Tipos de config × ids padrão:** os tipos são `cpu`, `memory`, `gpu`, `network`, `frame_udp`; os ids padrão continuam `cpu`, `ram`, `gpu`, `net`, `frame` (o `frame` padrão é `frame_udp`, porta `9881`) — payload e layouts `net.*`/`gpu.*` inalterados. Dois monitores de frames simultâneos exigem portas UDP distintas.
 - **Providers de frames:** `FrameUdpProvider` (`frame_udp`, provedor único de frames e padrão do monitor `frame`, `ComponentMonitor.listening` com `idle_timeout=2.0`) consome datagramas crus `{pid, seq, t_ns}` da `daemon-frame-capture/` e publica o `FrameTelemetry` calculado no daemon. Degrada para o schema zerado sem amostra quando inativo, sem `WARNING` de expiração.
-- **GPU sem descoberta:** `gpu_id` é o PCI fixo configurado (vendor `0x1002` = AMD em `AmdLinuxGpuProvider`), sem descoberta; `gpu_id` vazio → provedor nulo (`TelemetryProvider`, schema zerado) + WARNING (degradação não fatal).
+- **GPU sem descoberta:** no Linux, `gpu_id` PCI (`0000:03:00.0`) escolhe AMD (`0x1002`, sysfs) ou NVIDIA (`0x10de`, NVML). No Windows o id é `nvml:0` (índice NVML da GTX). `gpu_id` vazio → provedor nulo + WARNING. PCI colado num config de Windows → ERROR + provedor nulo. No Windows, `vram_shared` da NVIDIA é o Shared Usage WDDM do adaptador cujo dedicado casa com a NVML (tolerância 512 MB). No Linux esse campo da NVIDIA fica `0`.
+- **CPU no Windows:** uso e clock vêm do `psutil`. Temperatura usa o sensor do `psutil` ou, na falta dele, zona ACPI / contador PDH. Sem sensor, `temp` é `0` e há um WARNING. `socket_id` diferente de `0` publica zeros.
+- **FPS no Windows:** `frame_bridge/` é um processo à parte que lê o CSV do PresentMon 2 e emite o mesmo datagrama `{pid, seq, t_ns}`. `selection.py` escolhe um `pid` por vez: o da janela em foco, com ao menos 4 quadros no último segundo, ou o de mais quadros. O `FrameUdpProvider` não muda.
+- **Console:** `python -m montrics_daemon.preview` usa as mesmas factories e mostra o pacote no terminal, sem serial. No Windows ele sobe a ponte; no Linux só escuta a porta UDP.
+- **Nomes de hardware:** `cpu.name` e `gpu.name` têm até 20 caracteres (`hardware_monitor/names.py`). AMD no Linux usa `product_name`, depois `amdgpu.ids` e, por último, `AMD GPU`.
+- **Config do host:** `MONTRICS_CONFIG` se existir; senão `%APPDATA%\Montrics\config.yml` no Windows e `$XDG_CONFIG_HOME/Montrics/config.yml` ou `~/.config/Montrics/config.yml` no Linux, mantendo um config já existente em `~/.config` enquanto não houver outro em `XDG_CONFIG_HOME`. Layouts relativos resolvem a partir desse diretório.
 - **Degradação não fatal de hardware:** PCI (`gpu_id`) inválido → ERROR + provedor nulo; vendor sem suporte → WARNING + provedor nulo; em todos os casos o monitor reporta `_status:false`.

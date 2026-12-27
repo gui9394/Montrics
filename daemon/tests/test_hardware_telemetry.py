@@ -1,3 +1,4 @@
+import sys
 from dataclasses import asdict
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,7 +12,7 @@ from montrics_daemon.hardware_monitor.gpu.core import GpuTelemetry
 from montrics_daemon.hardware_monitor.gpu.factory import build_gpu_provider
 from montrics_daemon.hardware_monitor.gpu.linux_amd import AmdLinuxGpuProvider
 from montrics_daemon.hardware_monitor.memory.core import MemoryTelemetry, build_memory_provider
-from montrics_daemon.hardware_monitor.memory.linux import LinuxMemoryProvider
+from montrics_daemon.hardware_monitor.memory.host import PsutilMemoryProvider
 
 
 def _cputime(user: float, system: float, idle: float, iowait: float = 0.0):
@@ -29,10 +30,10 @@ def _cputime(user: float, system: float, idle: float, iowait: float = 0.0):
 
 def test_linux_memory_provider_collects_ram_and_swap():
     with (
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.virtual_memory", return_value=SimpleNamespace(used=8 * 1024**3)),
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.virtual_memory", return_value=SimpleNamespace(used=8 * 1024**3)),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
     ):
-        provider = LinuxMemoryProvider()
+        provider = PsutilMemoryProvider()
         tel = provider.read()
 
     assert tel.use == 8 * 1024
@@ -41,8 +42,8 @@ def test_linux_memory_provider_collects_ram_and_swap():
 
 def test_memory_provider_collect_canonical_mb_and_payload():
     with (
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.virtual_memory", return_value=SimpleNamespace(used=8 * 1024**3)),
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.virtual_memory", return_value=SimpleNamespace(used=8 * 1024**3)),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.swap_memory", return_value=SimpleNamespace(used=512 * 1024**2)),
     ):
         provider = build_memory_provider()
         assert asdict(provider.read()) == {"use": 8192, "swap": 512}
@@ -51,10 +52,10 @@ def test_memory_provider_collect_canonical_mb_and_payload():
 
 def test_linux_memory_provider_swap_fallback_returns_zero():
     with (
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.virtual_memory", return_value=SimpleNamespace(used=1024)),
-        patch("montrics_daemon.hardware_monitor.memory.linux.psutil.swap_memory", side_effect=RuntimeError("no swap")),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.virtual_memory", return_value=SimpleNamespace(used=1024)),
+        patch("montrics_daemon.hardware_monitor.memory.host.psutil.swap_memory", side_effect=RuntimeError("no swap")),
     ):
-        provider = LinuxMemoryProvider()
+        provider = PsutilMemoryProvider()
         assert provider._get_ram_swap_bytes() == 0
 
 
@@ -85,7 +86,11 @@ def test_linux_cpu_provider_isolates_multi_socket_telemetry(tmp_path):
     with (
         patch("montrics_daemon.hardware_monitor.cpu.linux.psutil.cpu_times", side_effect=[t0, t0, t1, t1]),
         patch("montrics_daemon.hardware_monitor.cpu.linux.psutil.cpu_freq", return_value=freqs),
-        patch("montrics_daemon.hardware_monitor.cpu.linux.psutil.sensors_temperatures", return_value=temps),
+        patch(
+            "montrics_daemon.hardware_monitor.cpu.linux.psutil.sensors_temperatures",
+            return_value=temps,
+            create=True,
+        ),
     ):
         sock0 = LinuxCpuProvider(socket_id=0, cpu_sysfs_root=str(tmp_path))
         sock1 = LinuxCpuProvider(socket_id=1, cpu_sysfs_root=str(tmp_path))
@@ -105,8 +110,8 @@ def test_linux_cpu_provider_isolates_multi_socket_telemetry(tmp_path):
 def test_cpu_provider_payload():
     with patch("montrics_daemon.hardware_monitor.cpu.linux.psutil.cpu_times", return_value=[_cputime(0, 0, 100)]):
         provider = build_cpu_provider(socket_id=0)
-        assert provider.schema() == {"use": 0, "clock": 0, "temp": 0}
-        assert asdict(CpuTelemetry()) == {"use": 0, "clock": 0, "temp": 0}
+        assert provider.schema() == {"use": 0, "clock": 0, "temp": 0, "name": ""}
+        assert asdict(CpuTelemetry()) == {"use": 0, "clock": 0, "temp": 0, "name": ""}
 
 
 def test_amd_linux_gpu_separates_dedicated_vram_and_shared_gtt(tmp_path):
@@ -146,6 +151,7 @@ def test_gpu_provider_collect_and_payload(tmp_path):
         "temp": 0,
         "vram_use": 4096,
         "vram_shared": 1024,
+        "name": "AMD GPU",
     }
     assert provider.schema() == {
         "use": 0,
@@ -153,12 +159,16 @@ def test_gpu_provider_collect_and_payload(tmp_path):
         "temp": 0,
         "vram_use": 0,
         "vram_shared": 0,
+        "name": "",
     }
 
 
 def _make_gpu_sysfs(tmp_path, vendor="0x1002"):
     dev_dir = tmp_path / "0000:03:00.0"
-    dev_dir.mkdir()
+    try:
+        dev_dir.mkdir()
+    except OSError:
+        pytest.skip("filesystem does not allow ':' in directory names")
     (dev_dir / "vendor").write_text(f"{vendor}\n", encoding="utf-8")
     (dev_dir / "gpu_busy_percent").write_text("42\n", encoding="utf-8")
     (dev_dir / "mem_info_vram_used").write_text(str(2 * 1024**3), encoding="utf-8")
@@ -166,7 +176,8 @@ def _make_gpu_sysfs(tmp_path, vendor="0x1002"):
     return dev_dir
 
 
-def test_build_gpu_provider_amd_collects_values(tmp_path):
+def test_build_gpu_provider_amd_collects_values(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
     _make_gpu_sysfs(tmp_path)
 
     provider = build_gpu_provider("0000:03:00.0", sysfs_root=str(tmp_path))
@@ -177,8 +188,9 @@ def test_build_gpu_provider_amd_collects_values(tmp_path):
     assert tel.vram_shared == 512
 
 
-def test_build_gpu_provider_unsupported_vendor_returns_null_provider(tmp_path):
-    _make_gpu_sysfs(tmp_path, vendor="0x10de")
+def test_build_gpu_provider_unsupported_vendor_returns_null_provider(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    _make_gpu_sysfs(tmp_path, vendor="0x8086")
 
     provider = build_gpu_provider("0000:03:00.0", sysfs_root=str(tmp_path))
 

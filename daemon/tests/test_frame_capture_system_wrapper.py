@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 
 
@@ -36,6 +37,10 @@ STEAM_PRELOAD = (
 )
 
 
+@unittest.skipUnless(
+    sys.platform.startswith("linux"),
+    "montrics-capture-gl é um script shell e só executa no Linux",
+)
 class TestFrameCaptureSystemWrapper(unittest.TestCase):
     def _env(self, ld_preload=None):
         env = dict(os.environ)

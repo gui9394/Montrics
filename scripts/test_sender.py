@@ -142,6 +142,7 @@ def generate_telemetry_data(offline_ids=(), include_status=True):
             "use": random.randint(40, 85),
             "clock": c_clk,
             "temp": random.randint(55, 75),
+            "name": "Intel i5-10400F",
         },
         "ram": {
             "use": random.randint(6656, 12288),
@@ -153,6 +154,7 @@ def generate_telemetry_data(offline_ids=(), include_status=True):
             "temp": random.randint(45, 68),
             "vram_use": random.randint(4096, 6963),
             "vram_shared": random.randint(512, 1280),
+            "name": "AMD RX 6600 XT",
         },
         "frame": {
             "fps_app": fps_app,

@@ -19,6 +19,7 @@ class GpuTelemetry:
     temp: int = 0
     vram_use: int = 0
     vram_shared: int = 0
+    name: str = ""
 
 
 class GpuProvider(TelemetryProvider):

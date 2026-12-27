@@ -197,6 +197,103 @@ Variáveis sobrescrevíveis na linha de comando:
 - `SERIAL_PORT=/dev/ttyUSB0` (padrão detecta `/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0` ou fallback)
 - `LAYOUT=device-layout/grid_6_320x240/layout.yml` (layout usado em `make device-layout-preview` e `make daemon-run-mock`)
 
+### Execução no Windows
+
+O firmware, o protocolo serial e o daemon rodam no Windows. A captura de quadros `daemon-frame-capture` (GLX/EGL/Vulkan, Flatpak) continua só no Linux; no Windows o FPS vem do [PresentMon 2](https://github.com/GameTechDev/PresentMon/releases). Os alvos do `Makefile` são do fluxo Linux: no Windows use os comandos abaixo, em PowerShell, a partir da raiz do repositório.
+
+#### 1. Preparar (uma vez)
+
+Requer Python 3.10 ou mais novo.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .\daemon pytest
+```
+
+Para o FPS, baixe o executável de console do PresentMon 2 e salve como `%LOCALAPPDATA%\Montrics\PresentMon\PresentMon.exe`. Para a temperatura, o clock e o nome de uma GPU NVIDIA basta o driver instalado.
+
+#### 2. Ver a tela no terminal, sem a placa
+
+```powershell
+.\.venv\Scripts\python.exe -m montrics_daemon.preview
+```
+
+O console redesenha CPU, RAM, GPU e FPS com o mesmo `config.yml` do daemon, sem abrir a serial. `--once` imprime uma amostra e sai. `Ctrl+C` encerra.
+
+O FPS só aparece se o PresentMon puder abrir uma sessão de rastreio, o que pede administrador. Há três formas:
+
+- **Um terminal:** abra o PowerShell como administrador e rode o comando acima. O console inicia a captura sozinho.
+- **Dois terminais:** deixe o console num terminal comum e rode a captura, com a saída visível, num terminal de administrador:
+
+  ```powershell
+  .\.venv\Scripts\python.exe -m montrics_daemon.frame_bridge --presentmon "$env:LOCALAPPDATA\Montrics\PresentMon\PresentMon.exe" --stop-existing
+  ```
+
+- **Sem administrador:** adicione seu usuário ao grupo Usuários de Log de Desempenho (uma vez, como administrador) e entre de novo no Windows.
+
+  ```powershell
+  Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME
+  ```
+
+A captura escreve uma linha por segundo, enquanto algo desenha na tela:
+
+```text
+15:57:01 foco=jogo.exe | origem=jogo.exe pid=4084 138 q/s (em foco) | outros: orca.exe 46
+```
+
+O FPS mostrado é o do processo da janela em foco. Se ele não apresentar ao menos 4 quadros por segundo, é o do processo com mais FPS. `dwm.exe` e o shell ficam de fora. Para fixar um jogo, defina `$env:MONTRICS_FRAME_PROCESS = "jogo.exe"` antes de iniciar a captura. `MONTRICS_PRESENTMON` aponta um executável em outro lugar.
+
+No Git Bash os mesmos comandos usam barras normais: `./.venv/Scripts/python.exe -m montrics_daemon.preview`.
+
+#### 3. Com a placa CYD
+
+O config fica em `%APPDATA%\Montrics\config.yml`, a menos que `MONTRICS_CONFIG` aponte outro arquivo. Ele é criado na primeira execução. Informe a porta COM da placa e, para NVIDIA, o índice NVML:
+
+```yaml
+device:
+  serial_port: COM3
+monitors:
+  gpu:
+    type: gpu
+    gpu_id: "nvml:0"
+  net:
+    type: network
+    interfaces:
+      - Ethernet
+```
+
+```powershell
+pio run -d device-firmware\ESP32-2432S028 -e esp32dev -t upload --upload-port COM3   # grava o firmware (PlatformIO)
+.\.venv\Scripts\python.exe -m montrics_daemon                                        # inicia o daemon
+```
+
+O daemon não inicia a captura de FPS: rode o comando da captura (seção 2) em outro terminal de administrador. O daemon e o console usam a mesma porta UDP `9881`, então rode um de cada vez.
+
+#### 4. Testes e simulação
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest daemon\tests                                    # suíte do daemon
+.\.venv\Scripts\python.exe scripts\test_sender.py --port COM3                        # dados simulados na placa
+.\.venv\Scripts\python.exe scripts\preview_layout.py --device --scale 2              # PNG do layout
+```
+
+#### Se algo não aparecer
+
+| Sintoma | Causa provável |
+|---|---|
+| `PresentMon precisa de administrador` | Abra o terminal como administrador ou entre no grupo de Log de Desempenho. |
+| FPS parado em `0` com o PresentMon instalado | Sobrou uma sessão anterior. Rode a captura com `--stop-existing`. |
+| Temperatura da CPU em `0` | A placa-mãe não expõe ACPI nem o contador PDH. O Montrics não instala driver de kernel. |
+| `vram_shared` em `0` | Nenhum adaptador WDDM bate com a memória dedicada informada pela NVML. |
+
+#### Detalhes por sistema
+
+`nvml:0` é a primeira GPU NVIDIA. No Linux uma GTX também aceita o PCI `0000:01:00.0` (vendor `0x10de`) ou `nvml:0`, com o pacote Python `nvidia-ml-py` instalado; os pacotes `.deb`/`.rpm` não o declaram como dependência. Placa AMD no Linux continua no sysfs, com o PCI de sempre. No Windows, `vram_shared` sai do contador `GPU Adapter Memory\Shared Usage`.
+
+`cpu.name` e `gpu.name` vêm da máquina, com até 20 caracteres para caber no layout 320x240. No Linux o nome da GPU AMD vem do sysfs ou da tabela `amdgpu.ids` do libdrm.
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda a suíte do daemon no Ubuntu e no Windows a cada push e pull request. No Ubuntu ele também compila a `daemon-frame-capture` (64 e 32 bits) e o firmware ESP32. Não grava a placa e não lê a GPU física.
+
 ### Ambiente de Desenvolvimento Isolado (DevContainer + Podman Rootless)
 
 Para manter o host livre de dependências de desenvolvimento (`gcc-multilib`, `libvulkan-dev`, Poetry e PlatformIO), o projeto inclui [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) e [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) pré-configurados para **Podman rootless** (`--userns=keep-id`, `--security-opt=label=disable`, `--group-add=keep-groups`):
